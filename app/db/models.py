@@ -1,0 +1,68 @@
+from datetime import datetime, date, time
+from decimal import Decimal
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Numeric, String, Time, func, Index, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.db.database import Base
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
+    phone_number: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str | None] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(Enum("owner", "admin", "member"), default="member", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+    expenses: Mapped[list["Expense"]] = relationship(back_populates="creator")
+
+class CashRegister(Base):
+    __tablename__ = "cash_registers"
+    __table_args__ = (UniqueConstraint("name", "currency_code", name="uq_cash_registers_name_currency"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    currency_code: Mapped[str] = mapped_column(String(3), default="UZS", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+
+class Category(Base):
+    __tablename__ = "categories"
+    __table_args__ = (Index("idx_categories_type", "type"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    type: Mapped[str] = mapped_column(Enum("outcome", "income"), nullable=False)
+    parent_category_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("categories.id", ondelete="SET NULL", onupdate="CASCADE"))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+    parent: Mapped["Category | None"] = relationship(remote_side="Category.id")
+
+class Expense(Base):
+    __tablename__ = "expenses"
+    __table_args__ = (
+        CheckConstraint("((outcome IS NOT NULL AND outcome > 0 AND income IS NULL) OR (income IS NOT NULL AND income > 0 AND outcome IS NULL))", name="chk_expenses_amount"),
+        CheckConstraint("quantity IS NULL OR quantity > 0", name="chk_expenses_quantity"),
+        CheckConstraint("unit_price IS NULL OR unit_price > 0", name="chk_expenses_unit_price"),
+        Index("idx_expenses_date", "expense_date"),
+        Index("idx_expenses_tag", "tag"),
+        Index("idx_expenses_category", "category_id"), Index("idx_expenses_cash_register", "cash_register_id"),
+        Index("idx_expenses_created_by", "created_by"), Index("idx_expenses_source", "source"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    expense_date: Mapped[date] = mapped_column(Date, nullable=False)
+    expense_time: Mapped[time | None] = mapped_column(Time)
+    outcome: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
+    income: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
+    reason: Mapped[str] = mapped_column(String(255), nullable=False)
+    tag: Mapped[str | None] = mapped_column(String(50))
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    unit: Mapped[str | None] = mapped_column(String(30))
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
+    cash_register_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("cash_registers.id", ondelete="RESTRICT", onupdate="CASCADE"), nullable=False)
+    category_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("categories.id", ondelete="RESTRICT", onupdate="CASCADE"))
+    created_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="RESTRICT", onupdate="CASCADE"), nullable=False)
+    source: Mapped[str] = mapped_column(Enum("manual", "receipt"), default="manual", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
+    creator: Mapped[User] = relationship(back_populates="expenses")
+    cash_register: Mapped[CashRegister] = relationship()
+    category: Mapped[Category | None] = relationship()

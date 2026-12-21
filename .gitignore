@@ -1,32 +1,11 @@
-# Hidden files and folders
 .*
-
-# Allow the root .gitignore itself
 !.gitignore
-
-# Python cache
+!.env.example
 __pycache__/
 *.py[cod]
-
-# Virtual environments
-venv/
 .venv/
-
-# IDE files
-.idea/
-
-# Environment variables
-.env
-.env.*
-
-# Test and coverage files
+venv/
 .pytest_cache/
 .coverage
 htmlcov/
-
-# Logs
 *.log
-
-# OS files
-.DS_Store
-Thumbs.db

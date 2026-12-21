@@ -1,0 +1,271 @@
+
+from datetime import date
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+    File,
+)
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+
+from app.db.database import get_db
+from app.db.models import User, Expense, Category, CashRegister
+from app.schemas import (
+    ExpenseCreate,
+    ExpenseOut,
+    CategoryCreate,
+    CategoryOut,
+    CashRegisterCreate,
+    CashRegisterOut,
+)
+from app.services.telegram_auth import get_current_user
+from app.services.bot import handle_update
+from app.services.ai_receipt import extract_receipt
+from app.core.config import settings
+
+
+router = APIRouter(prefix="/api")
+
+
+def auth(
+    db: Session = Depends(get_db),
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    return get_current_user(db, x_telegram_init_data)
+
+
+@router.get("/health")
+def health():
+    return {"status": "ok", "app": settings.app_name}
+
+
+@router.post("/telegram/webhook")
+async def telegram_webhook(
+    request: Request,
+    x_telegram_bot_api_secret_token: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    if (
+        settings.telegram_webhook_secret
+        and x_telegram_bot_api_secret_token != settings.telegram_webhook_secret
+    ):
+        raise HTTPException(403, "Invalid webhook secret.")
+
+    await handle_update(await request.json(), db)
+
+    return {"ok": True}
+
+
+@router.get("/me")
+def me(user: User = Depends(auth)):
+    return {
+        "id": user.id,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "role": user.role,
+    }
+
+
+@router.get("/cash-registers", response_model=list[CashRegisterOut])
+def cash_registers(
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    return (
+        db.query(CashRegister)
+        .filter(CashRegister.is_active.is_(True))
+        .order_by(CashRegister.name)
+        .all()
+    )
+
+
+@router.post("/cash-registers", response_model=CashRegisterOut)
+def add_cash_register(
+    data: CashRegisterCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    obj = CashRegister(
+        name=data.name.strip(),
+        currency_code=data.currency_code.upper(),
+    )
+
+    db.add(obj)
+    db.commit()
+    db.refresh(obj)
+
+    return obj
+
+
+@router.get("/categories", response_model=list[CategoryOut])
+def categories(
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    return (
+        db.query(Category)
+        .filter(Category.is_active.is_(True))
+        .order_by(Category.type, Category.name)
+        .all()
+    )
+
+
+@router.post("/categories", response_model=CategoryOut)
+def add_category(
+    data: CategoryCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    if data.parent_category_id:
+        parent = db.get(Category, data.parent_category_id)
+
+        if not parent or parent.type != data.type:
+            raise HTTPException(
+                400,
+                "Parent category must have the same type.",
+            )
+
+    obj = Category(
+        name=data.name.strip(),
+        type=data.type,
+        parent_category_id=data.parent_category_id,
+    )
+
+    db.add(obj)
+    db.commit()
+    db.refresh(obj)
+
+    return obj
+
+
+@router.get("/expenses", response_model=list[ExpenseOut])
+def expenses(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    kind: str | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    q = db.query(Expense)
+
+    if start_date:
+        q = q.filter(Expense.expense_date >= start_date)
+
+    if end_date:
+        q = q.filter(Expense.expense_date <= end_date)
+
+    if kind == "outcome":
+        q = q.filter(Expense.outcome.is_not(None))
+
+    if kind == "income":
+        q = q.filter(Expense.income.is_not(None))
+
+    return (
+        q.order_by(
+            Expense.expense_date.desc(),
+            Expense.id.desc(),
+        )
+        .limit(500)
+        .all()
+    )
+
+
+@router.post("/expenses", response_model=ExpenseOut)
+def add_expense(
+    data: ExpenseCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    cash = db.get(CashRegister, data.cash_register_id)
+
+    if not cash or not cash.is_active:
+        raise HTTPException(400, "Select an active cash register.")
+
+    if data.category_id:
+        cat = db.get(Category, data.category_id)
+        expected = "outcome" if data.outcome is not None else "income"
+
+        if not cat or cat.type != expected or not cat.is_active:
+            raise HTTPException(
+                400,
+                "Category type does not match record type.",
+            )
+
+    obj = Expense(
+        **data.model_dump(),
+        created_by=user.id,
+    )
+
+    db.add(obj)
+    db.commit()
+    db.refresh(obj)
+
+    return obj
+
+
+@router.delete("/expenses/{expense_id}")
+def delete_expense(
+    expense_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    obj = db.get(Expense, expense_id)
+
+    if not obj:
+        raise HTTPException(404, "Record not found.")
+
+    db.delete(obj)
+    db.commit()
+
+    return {"deleted": True}
+
+
+@router.get("/summary")
+def summary(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    q = db.query(
+        func.coalesce(func.sum(Expense.outcome), 0),
+        func.coalesce(func.sum(Expense.income), 0),
+    )
+
+    if start_date:
+        q = q.filter(Expense.expense_date >= start_date)
+
+    if end_date:
+        q = q.filter(Expense.expense_date <= end_date)
+
+    outcome, income = q.one()
+
+    return {
+        "income": str(income),
+        "outcome": str(outcome),
+        "net": str(income - outcome),
+    }
+
+
+@router.post("/receipts/extract")
+async def receipt_extract(
+    file: UploadFile = File(...),
+    user: User = Depends(auth),
+):
+    raw = await file.read()
+
+    if not raw:
+        raise HTTPException(400, "Image is empty.")
+
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(
+            413,
+            "Image must be 10 MB or smaller.",
+        )
+
+    return extract_receipt(raw, file.content_type or "")

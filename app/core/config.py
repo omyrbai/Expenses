@@ -1,0 +1,28 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+class Settings(BaseSettings):
+    app_name: str = "Expenses"
+    database_url: str
+    telegram_bot_token: str = ""
+    telegram_webapp_url: str = ""
+    telegram_webhook_secret: str = ""
+    allowed_phone_numbers: str = ""
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
+    cors_origins: str = ""
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def allowed_phones(self):
+        return {p.strip() for p in self.allowed_phone_numbers.split(",") if p.strip()}
+
+    @property
+    def cors_origin_list(self):
+        return [x.strip() for x in self.cors_origins.split(",") if x.strip()]
+
+@lru_cache
+def get_settings():
+    return Settings()
+
+settings = get_settings()
