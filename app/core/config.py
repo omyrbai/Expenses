@@ -3,7 +3,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "Expenses"
-    database_url: str
+    # Database
+    db_host: str = "127.0.0.1"
+    db_port: int = 3306
+    db_name: str
+    db_user: str
+    db_password: str
     telegram_bot_token: str = ""
     telegram_webapp_url: str = ""
     telegram_webhook_secret: str = ""
