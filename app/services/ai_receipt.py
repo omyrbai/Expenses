@@ -13,7 +13,10 @@ def extract_receipt(raw: bytes, mime: str) -> dict:
 {"shop":string|null,"date":"YYYY-MM-DD"|null,"items":[{"name":string,"quantity":number|null,"unit":string|null,"unit_price":number|null,"total":number|null}],"total":number|null,"currency":string|null,"notes":string|null}
 Do not guess unreadable values; use null. Amounts must be numeric.'''
     try:
-        client = OpenAI(api_key=settings.openai_api_key)
+        client = OpenAI(
+            api_key=settings.openai_api_key,
+            base_url="https://api.groq.com/openai/v1"
+        )
         response = client.chat.completions.create(
             model=settings.openai_model,
             response_format={"type": "json_object"},
