@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.db.database import get_db
-from app.db.models import User, Expense, Category, CashRegister
+from app.db.models import User, Expense, Category, CategoryAlias, Tag, CashRegister
 from app.schemas import (
     ExpenseCreate,
     ExpenseOut,
@@ -133,8 +133,21 @@ def add_category(
     obj = Category(
         name=data.name.strip(),
         type=data.type,
+        description=data.description,
+        examples=data.examples,
         parent_category_id=data.parent_category_id,
     )
+
+    seen_aliases = set()
+    for raw_alias in data.aliases:
+        alias = raw_alias.strip()
+        normalized = alias.casefold()
+        if alias and normalized not in seen_aliases:
+            obj.aliases.append(CategoryAlias(
+                alias=alias,
+                normalized_alias=normalized,
+            ))
+            seen_aliases.add(normalized)
 
     db.add(obj)
     db.commit()
@@ -196,10 +209,27 @@ def add_expense(
                 "Category type does not match record type.",
             )
 
-    obj = Expense(
-        **data.model_dump(),
-        created_by=user.id,
-    )
+    values = data.model_dump(exclude={"tags"})
+    requested_tags = list(data.tags)
+    if data.tag:
+        requested_tags.append(data.tag)
+
+    obj = Expense(**values, created_by=user.id)
+
+    # Deduplicate names without treating different tags as the same tag.
+    unique_names = {}
+    for raw_name in requested_tags:
+        name = raw_name.strip()
+        if name:
+            unique_names.setdefault(name.casefold(), name)
+
+    for name in unique_names.values():
+        tag_obj = db.query(Tag).filter(func.lower(Tag.name) == name.lower()).one_or_none()
+        if tag_obj is None:
+            tag_obj = Tag(name=name)
+            db.add(tag_obj)
+            db.flush()
+        obj.tags.append(tag_obj)
 
     db.add(obj)
     db.commit()
