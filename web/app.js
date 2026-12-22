@@ -56,17 +56,12 @@ function parseAmount(value) {
 
     if (!s) return NaN;
 
-    // Comma means a normal decimal amount.
+    // Comma means shorthand in thousands.
     if (s.includes(",")) {
-        return Number(s.replace(",", "."));
+        return Number(s.replace(",", ".")) * 1000;
     }
 
-    // Dot means shorthand in thousands.
-    if (s.includes(".")) {
-        return Number(s) * 1000;
-    }
-
-    // Plain integer: keep its actual value.
+    // Dot means a normal decimal amount.
     return Number(s);
 }
 
