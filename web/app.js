@@ -51,6 +51,42 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
 
 const money = n => new Intl.NumberFormat().format(Number(n || 0));
 
+function parseAmount(value) {
+    let s = String(value).trim().replace(/[\s\u00A0\u202F]/g, "");
+
+    if (!s) return NaN;
+
+    // Comma means a normal decimal amount.
+    if (s.includes(",")) {
+        return Number(s.replace(",", "."));
+    }
+
+    // Dot means shorthand in thousands.
+    if (s.includes(".")) {
+        return Number(s) * 1000;
+    }
+
+    // Plain integer: keep its actual value.
+    return Number(s);
+}
+
+function formatAmount(value) {
+    return new Intl.NumberFormat("ru-RU", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    }).format(value);
+}
+
+function formatAmountOnBlur(input) {
+    if (!input.value.trim()) return;
+
+    const amount = parseAmount(input.value);
+
+    if (Number.isFinite(amount) && amount >= 0) {
+        input.value = formatAmount(amount);
+    }
+}
+
 function tab(id) {
     document.querySelectorAll(".panel").forEach(x =>
         x.classList.toggle("hidden", x.id !== id)
@@ -193,13 +229,19 @@ incomeInput.addEventListener("input", () => {
 expenseInput.addEventListener("blur", () => {
     if (expenseInput.value.trim() === "") {
         resetAmountFields();
+        return;
     }
+
+    formatAmountOnBlur(expenseInput);
 });
 
 incomeInput.addEventListener("blur", () => {
     if (incomeInput.value.trim() === "") {
         resetAmountFields();
+        return;
     }
+
+    formatAmountOnBlur(incomeInput);
 });
 
 // Date
@@ -332,7 +374,7 @@ $("expense-form").onsubmit = e => {
         return;
     }
 
-    const amount = Number(activeInput.value);
+    const amount = parseAmount(activeInput.value);
 
     if (!Number.isFinite(amount) || amount <= 0) {
         $("form-message").textContent =
@@ -428,11 +470,11 @@ $("prepared-list").addEventListener("click", e => {
         $("tag").value = record.tags.join(", ");
 
         if (record.outcome !== null) {
-            expenseInput.value = record.outcome;
+            expenseInput.value = formatAmount(record.outcome);
             activateAmount("outcome");
             expenseInput.classList.add("filled");
         } else {
-            incomeInput.value = record.income;
+            incomeInput.value = formatAmount(record.income);
             activateAmount("income");
             incomeInput.classList.add("filled");
         }
