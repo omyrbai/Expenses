@@ -1,7 +1,19 @@
 const tg = window.Telegram?.WebApp;
+
 tg?.ready();
 tg?.expand();
-const initData = tg?.initData || "", $ = id => document.getElementById(id);
+
+const initData = tg?.initData || "";
+const $ = id => document.getElementById(id);
+
+console.log("Telegram WebApp diagnostic:", {
+    telegramAvailable: Boolean(window.Telegram),
+    webAppAvailable: Boolean(tg),
+    platform: tg?.platform || "unavailable",
+    version: tg?.version || "unavailable",
+    initDataLength: initData.length,
+    userAvailable: Boolean(tg?.initDataUnsafe?.user)
+});
 let cats = [];
 const headers = () => ({"X-Telegram-Init-Data": initData});
 
