@@ -37,26 +37,33 @@
 
     <form id="expense-form">
 
-        <div class="type-selector">
-            <button type="button"
-                    class="type-field expense"
-                    data-kind="outcome"
-                    aria-pressed="false">
-                Expense
-            </button>
 
-            <button type="button"
-                    class="type-field income"
-                    data-kind="income"
-                    aria-pressed="false">
-                Income
-            </button>
-        </div>
+    <div class="type-selector" id="type-selector">
 
-        <select id="kind" class="hidden">
-            <option value="outcome">Expense</option>
-            <option value="income">Income</option>
-        </select>
+        <input
+            type="number"
+            id="expense-amount"
+            class="type-amount expense"
+            placeholder="Expense"
+            min="0.01"
+            step="0.01"
+            aria-label="Expense amount"
+        >
+
+        <input
+            type="number"
+            id="income-amount"
+            class="type-amount income"
+            placeholder="Income"
+            min="0.01"
+            step="0.01"
+            aria-label="Income amount"
+        >
+
+    </div>
+
+    <input type="hidden" id="kind">
+
 
         <label class="amount-label">
             Amount

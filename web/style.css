@@ -188,6 +188,7 @@ pre {
     }
 }
 
+
 /* Expandable Expense / Income fields */
 
 .type-selector {
@@ -196,42 +197,60 @@ pre {
     gap: 10px;
     width: 100%;
     min-width: 0;
-    margin-bottom: 8px;
 }
 
-.type-field {
+.type-amount {
     width: 100%;
     min-width: 0;
     padding: 13px;
     border: 1px solid #d9e0e6;
     border-radius: 8px;
     background: white;
-    color: #52606d;
+    color: #17202b;
     font: inherit;
+    font-size: 17px;
     font-weight: 600;
-    text-align: left;
     transition: all 0.2s ease;
-    cursor: pointer;
 }
 
-.type-field.expense.selected {
+.type-amount.expense::placeholder {
+    color: #c03939;
+    opacity: 1;
+}
+
+.type-amount.income::placeholder {
+    color: #16845b;
+    opacity: 1;
+}
+
+.type-amount.expense:focus {
     grid-column: 1 / -1;
     border: 2px solid #d94b4b;
     background: #fff0f0;
-    color: #c03939;
+    outline: none;
 }
 
-.type-field.income.selected {
+.type-amount.income:focus {
     grid-column: 1 / -1;
     border: 2px solid #269b69;
     background: #eaf8f0;
-    color: #16845b;
+    outline: none;
 }
 
-.amount-label input {
-    font-size: 24px;
-    font-weight: 650;
-    padding: 15px;
+.type-amount.expense.filled {
+    grid-column: 1 / -1;
+    border: 2px solid #d94b4b;
+    background: #fff0f0;
+}
+
+.type-amount.income.filled {
+    grid-column: 1 / -1;
+    border: 2px solid #269b69;
+    background: #eaf8f0;
+}
+
+.type-amount.collapsed {
+    display: none;
 }
 
 .optional {
