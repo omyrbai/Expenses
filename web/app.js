@@ -69,7 +69,7 @@ function formatAmount(value) {
     return new Intl.NumberFormat("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
-    }).format(value);
+    }).format(value).replace(/,/g, " ");
 }
 
 function formatAmountOnBlur(input) {
