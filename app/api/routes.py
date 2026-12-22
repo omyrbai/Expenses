@@ -238,6 +238,99 @@ def add_expense(
     return obj
 
 
+@router.post("/expenses/batch", response_model=list[ExpenseOut])
+def add_expenses_batch(
+    data: list[ExpenseCreate],
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    if not data:
+        raise HTTPException(400, "No records provided.")
+
+    if len(data) > 100:
+        raise HTTPException(400, "Maximum 100 records per batch.")
+
+    created_records = []
+
+    try:
+        for item in data:
+            # Validate cash register
+            cash = db.get(CashRegister, item.cash_register_id)
+
+            if not cash or not cash.is_active:
+                raise HTTPException(
+                    400,
+                    f"Invalid or inactive cash register ID: {item.cash_register_id}",
+                )
+
+            # Validate category
+            if item.category_id:
+                cat = db.get(Category, item.category_id)
+                expected = (
+                    "outcome" if item.outcome is not None else "income"
+                )
+
+                if not cat or cat.type != expected or not cat.is_active:
+                    raise HTTPException(
+                        400,
+                        f"Category does not match record type for: {item.reason}",
+                    )
+
+            # Create expense record
+            values = item.model_dump(exclude={"tags"})
+
+            requested_tags = list(item.tags)
+
+            if item.tag:
+                requested_tags.append(item.tag)
+
+            obj = Expense(
+                **values,
+                created_by=user.id,
+            )
+
+            # Deduplicate tags
+            unique_names = {}
+
+            for raw_name in requested_tags:
+                name = raw_name.strip()
+
+                if name:
+                    unique_names.setdefault(name.casefold(), name)
+
+            # Find or create tags
+            for name in unique_names.values():
+                tag_obj = (
+                    db.query(Tag)
+                    .filter(func.lower(Tag.name) == name.lower())
+                    .one_or_none()
+                )
+
+                if tag_obj is None:
+                    tag_obj = Tag(name=name)
+                    db.add(tag_obj)
+                    db.flush()
+
+                obj.tags.append(tag_obj)
+
+            db.add(obj)
+            created_records.append(obj)
+
+        # Save everything together
+        db.flush()
+        db.commit()
+
+        for obj in created_records:
+            db.refresh(obj)
+
+        return created_records
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+
 @router.delete("/expenses/{expense_id}")
 def delete_expense(
     expense_id: int,

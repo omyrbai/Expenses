@@ -1,4 +1,3 @@
-
 const tg = window.Telegram?.WebApp;
 
 tg?.ready();
@@ -17,6 +16,8 @@ console.log("Telegram WebApp diagnostic:", {
 });
 
 let cats = [];
+let preparedRecords = [];
+let editingIndex = null;
 
 const headers = () => ({
     "X-Telegram-Init-Data": initData
@@ -64,15 +65,21 @@ document.querySelectorAll(".tab").forEach(b => {
     b.onclick = () => tab(b.dataset.tab);
 });
 
-function updateCats() {
+function updateCats(selectedId = null) {
     const type = $("kind").value;
 
     $("category").innerHTML =
         '<option value="">No category</option>' +
         cats
             .filter(c => c.type === type)
-            .map(c => `<option value="${c.id}">${esc(c.name)}</option>`)
+            .map(c =>
+                `<option value="${c.id}">${esc(c.name)}</option>`
+            )
             .join("");
+
+    if (selectedId !== null) {
+        $("category").value = String(selectedId);
+    }
 }
 
 async function refresh() {
@@ -90,11 +97,17 @@ async function refresh() {
 
     cats = c;
 
+    const currentRegister = $("cash-register").value;
+
     $("cash-register").innerHTML = regs
         .map(x =>
-            `<option value="${x.id}">${esc(x.name)} (${x.currency_code})</option>`
+            `<option value="${x.id}">${esc(x.name)} (${esc(x.currency_code)})</option>`
         )
         .join("");
+
+    if (regs.some(x => String(x.id) === currentRegister)) {
+        $("cash-register").value = currentRegister;
+    }
 
     updateCats();
 
@@ -109,7 +122,7 @@ async function refresh() {
                     <div>
                         <b>${esc(x.reason)}</b>
                         <div class="meta">
-                            ${x.expense_date}
+                            ${esc(x.expense_date)}
                             ${x.tag ? " · #" + esc(x.tag) : ""}
                         </div>
                     </div>
@@ -122,7 +135,7 @@ async function refresh() {
         : "No records yet.";
 }
 
-// Expense / Income amount fields
+// Amount fields
 
 const expenseInput = $("expense-amount");
 const incomeInput = $("income-amount");
@@ -142,7 +155,6 @@ function activateAmount(kind) {
     const active = kind === "outcome" ? expenseInput : incomeInput;
     const other = kind === "outcome" ? incomeInput : expenseInput;
 
-    // Only one transaction type can have an amount.
     other.value = "";
     other.classList.remove("filled");
     other.classList.add("collapsed");
@@ -190,12 +202,7 @@ incomeInput.addEventListener("blur", () => {
     }
 });
 
-// Refresh records
-
-$("refresh").onclick = () =>
-    refresh().catch(e => $("error").textContent = e.message);
-
-// Set today's date using local time
+// Date
 
 function todayLocal() {
     const d = new Date();
@@ -205,18 +212,117 @@ function todayLocal() {
 
 $("date").value = todayLocal();
 
-// Save expense or income
+// Reset editor
 
-$("expense-form").onsubmit = async e => {
+function resetEditor() {
+    $("expense-form").reset();
+
+    resetAmountFields();
+
+    $("date").value = todayLocal();
+
+    $("editor-title").textContent = "New record";
+    $("add-prepared").textContent = "+ Add another record";
+
+    $("cancel-edit").classList.add("hidden");
+
+    $("form-message").textContent = "";
+
+    editingIndex = null;
+}
+
+// Render prepared records
+
+function renderPrepared() {
+    const section = $("prepared-section");
+
+    section.classList.toggle("hidden", preparedRecords.length === 0);
+
+    $("cash-register").disabled = preparedRecords.length > 0;
+
+    if (preparedRecords.length === 0) {
+        $("prepared-list").innerHTML = "";
+        $("prepared-outcome").textContent = "0";
+        $("prepared-income").textContent = "0";
+        return;
+    }
+
+    const totalOutcome = preparedRecords.reduce(
+        (sum, x) => sum + Number(x.outcome || 0), 0
+    );
+
+    const totalIncome = preparedRecords.reduce(
+        (sum, x) => sum + Number(x.income || 0), 0
+    );
+
+    $("prepared-outcome").textContent = money(totalOutcome);
+    $("prepared-income").textContent = money(totalIncome);
+
+    $("prepared-list").innerHTML = preparedRecords.map((x, index) => {
+        const isIncome = x.income !== null;
+        const amount = isIncome ? x.income : x.outcome;
+
+        const category = cats.find(
+            c => c.id === x.category_id
+        );
+
+        return `
+            <div class="record prepared-record">
+                <div class="prepared-info">
+                    <b>${esc(x.reason)}</b>
+
+                    <div class="meta">
+                        ${isIncome ? "Income" : "Expense"}
+                        · ${esc(category?.name || "No category")}
+                    </div>
+
+                    <div class="meta">
+                        ${x.tags.length
+                            ? x.tags.map(t => "#" + esc(t)).join(" ")
+                            : "No tags"}
+                    </div>
+                </div>
+
+                <b class="${isIncome ? "positive" : "negative"}">
+                    ${isIncome ? "+" : "−"}${money(amount)}
+                </b>
+
+                <div class="prepared-actions">
+                    <button
+                        type="button"
+                        data-action="edit"
+                        data-index="${index}"
+                        aria-label="Edit record"
+                        title="Edit">
+                        ✎
+                    </button>
+
+                    <button
+                        type="button"
+                        data-action="delete"
+                        data-index="${index}"
+                        aria-label="Delete record"
+                        title="Delete">
+                        ×
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+// Add, edit and delete prepared records
+
+$("expense-form").onsubmit = e => {
     e.preventDefault();
 
     $("form-message").textContent = "";
 
-    const k = $("kind").value;
+    const kind = $("kind").value;
 
-    const activeInput = k === "outcome"
+    const activeInput = kind === "outcome"
         ? expenseInput
-        : k === "income"
+        : kind === "income"
             ? incomeInput
             : null;
 
@@ -234,45 +340,174 @@ $("expense-form").onsubmit = async e => {
         return;
     }
 
+    const reason = $("reason").value.trim();
+
+    if (!reason) {
+        $("form-message").textContent =
+            "Enter a description.";
+        return;
+    }
+
+    const cashRegisterId = Number($("cash-register").value);
+
+    if (!cashRegisterId) {
+        $("form-message").textContent =
+            "Select a cash register.";
+        return;
+    }
+
     const tags = $("tag").value
         .split(",")
         .map(tag => tag.trim())
         .filter(Boolean);
 
-    const p = {
+    const record = {
         expense_date: $("date").value,
-        reason: $("reason").value.trim(),
-        cash_register_id: Number($("cash-register").value),
+        reason,
+        cash_register_id: cashRegisterId,
         category_id: $("category").value
             ? Number($("category").value)
             : null,
-        tags: tags,
+        tags,
         source: "manual",
-        [k]: amount
+        outcome: kind === "outcome" ? amount : null,
+        income: kind === "income" ? amount : null
     };
 
+    if (editingIndex !== null) {
+        preparedRecords[editingIndex] = record;
+    } else {
+        preparedRecords.push(record);
+    }
+
+    resetEditor();
+
+    $("batch-message").textContent = "";
+
+    renderPrepared();
+};
+
+// Prepared record actions
+
+$("prepared-list").addEventListener("click", e => {
+    const button = e.target.closest("button[data-action]");
+
+    if (!button) return;
+
+    const index = Number(button.dataset.index);
+    const action = button.dataset.action;
+
+    if (!Number.isInteger(index) || !preparedRecords[index]) {
+        return;
+    }
+
+    if (action === "delete") {
+        preparedRecords.splice(index, 1);
+
+        if (editingIndex === index) {
+            resetEditor();
+        } else if (editingIndex !== null && editingIndex > index) {
+            editingIndex--;
+        }
+
+        renderPrepared();
+        return;
+    }
+
+    if (action === "edit") {
+        const record = preparedRecords[index];
+
+        editingIndex = index;
+
+        $("editor-title").textContent = "Edit prepared record";
+        $("add-prepared").textContent = "Update prepared record";
+        $("cancel-edit").classList.remove("hidden");
+
+        $("reason").value = record.reason;
+        $("date").value = record.expense_date;
+        $("tag").value = record.tags.join(", ");
+
+        if (record.outcome !== null) {
+            expenseInput.value = record.outcome;
+            activateAmount("outcome");
+            expenseInput.classList.add("filled");
+        } else {
+            incomeInput.value = record.income;
+            activateAmount("income");
+            incomeInput.classList.add("filled");
+        }
+
+        updateCats(record.category_id);
+
+        $("form-message").textContent = "";
+
+        $("editor-section").scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+    }
+});
+
+// Cancel editing
+
+$("cancel-edit").onclick = () => {
+    resetEditor();
+};
+
+// Save all prepared records
+
+$("save-all").onclick = async () => {
+    if (preparedRecords.length === 0) {
+        return;
+    }
+
+    if (editingIndex !== null) {
+        $("batch-message").textContent =
+            "Please finish or cancel editing before saving.";
+        return;
+    }
+
+    const button = $("save-all");
+
+    button.disabled = true;
+    button.textContent = "Saving...";
+
+    $("batch-message").textContent = "";
+
     try {
-        await api("/api/expenses", {
+        await api("/api/expenses/batch", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify(p)
+            body: JSON.stringify(preparedRecords)
         });
 
+        preparedRecords = [];
+
+        resetEditor();
+        renderPrepared();
+
+        $("batch-message").textContent =
+            "All records saved successfully.";
+
         await refresh();
-
-        $("expense-form").reset();
-        resetAmountFields();
-
-        $("date").value = todayLocal();
 
         tab("records");
 
     } catch (err) {
-        $("form-message").textContent = err.message;
+        $("batch-message").textContent =
+            "Could not save records: " + err.message;
+    } finally {
+        button.disabled = false;
+        button.textContent = "Save all records";
     }
 };
+
+// Refresh records
+
+$("refresh").onclick = () =>
+    refresh().catch(e => $("error").textContent = e.message);
 
 // Receipt AI
 
@@ -314,6 +549,7 @@ $("extract").onclick = async () => {
 
     try {
         await refresh();
+        renderPrepared();
     } catch (e) {
         $("error").textContent = e.message;
     }

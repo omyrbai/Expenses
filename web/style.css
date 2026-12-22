@@ -269,3 +269,164 @@ pre {
     padding: 14px;
     font-size: 15px;
 }
+
+/* Batch cash register selector */
+
+.batch-cash-register {
+    margin-bottom: 18px;
+}
+
+.batch-cash-register label {
+    font-weight: 600;
+}
+
+#cash-register:disabled {
+    background: #f1f3f5;
+    color: #687582;
+    opacity: 1;
+}
+
+/* Prepared records section */
+
+.prepared-section {
+    margin-bottom: 22px;
+    padding: 13px;
+    background: #f7f9fb;
+    border: 1px solid #e4e8ec;
+    border-radius: 11px;
+}
+
+.prepared-section h3,
+#editor-section h3 {
+    margin: 0 0 12px;
+    font-size: 15px;
+}
+
+.prepared-record {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e4e8ec;
+}
+
+.prepared-info {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.prepared-info b {
+    font-size: 14px;
+}
+
+.prepared-record > b {
+    white-space: nowrap;
+    font-size: 14px;
+}
+
+.prepared-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.prepared-actions button {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    border-radius: 7px;
+}
+
+.prepared-actions button[data-action="delete"] {
+    color: #bd4545;
+    background: #fbecec;
+}
+
+.prepared-actions button[data-action="edit"] {
+    color: #245fe5;
+    background: #eaf0ff;
+}
+
+/* Prepared totals */
+
+.prepared-total {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.prepared-total > div {
+    padding: 11px;
+    background: white;
+    border: 1px solid #e4e8ec;
+    border-radius: 8px;
+    font-size: 12px;
+    color: #778;
+}
+
+.prepared-total strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 16px;
+    color: #17202b;
+}
+
+#save-all {
+    margin-top: 14px;
+}
+
+#batch-message,
+#form-message {
+    font-size: 13px;
+    color: #52606d;
+    overflow-wrap: anywhere;
+}
+
+#cancel-edit {
+    width: 100%;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Mobile layout */
+
+@media (max-width: 450px) {
+    .prepared-section {
+        padding: 10px;
+    }
+
+    .prepared-record {
+        gap: 7px;
+    }
+
+    .prepared-record > b {
+        font-size: 13px;
+    }
+
+    .prepared-actions {
+        gap: 3px;
+    }
+
+    .prepared-actions button {
+        width: 29px;
+        height: 29px;
+    }
+
+    .prepared-total > div {
+        padding: 9px;
+    }
+
+    .prepared-total strong {
+        font-size: 14px;
+    }
+}

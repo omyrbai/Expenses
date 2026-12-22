@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,132 +7,198 @@
     <title>Expenses</title>
 
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-
-    <link rel="stylesheet" href="/style.css?v=3">
+    <link rel="stylesheet" href="/style.css?v=4">
 </head>
+
 <body>
 <main class="app">
+
     <header>
-        <div><p class="eyebrow">HOUSEHOLD FINANCE</p>
-            <h1>Expenses</h1></div>
-        <span id="user-label">Connecting…</span></header>
+        <div>
+            <p class="eyebrow">HOUSEHOLD FINANCE</p>
+            <h1>Expenses</h1>
+        </div>
+        <span id="user-label">Connecting…</span>
+    </header>
+
     <section class="summary">
         <article>Income<strong id="income-total">—</strong></article>
         <article>Expenses<strong id="outcome-total">—</strong></article>
         <article>Balance<strong id="net-total">—</strong></article>
     </section>
+
     <nav>
         <button class="tab active" data-tab="records">Records</button>
-        <button class="tab" data-tab="add">Add record</button>
+        <button class="tab" data-tab="add">Add records</button>
         <button class="tab" data-tab="receipt">Receipt AI</button>
     </nav>
+
     <section id="records" class="panel">
-        <h2>Recent records
+        <h2>
+            Recent records
             <button id="refresh">Refresh</button>
         </h2>
         <div id="records-list">Loading…</div>
     </section>
 
-<section id="add" class="panel hidden">
-    <h2>Add a record</h2>
+    <section id="add" class="panel hidden">
 
-    <form id="expense-form">
+        <h2>Add records</h2>
+        <div class="batch-cash-register">
+            <label>
+                Cash register for all records
+                <select id="cash-register" required></select>
+            </label>
+        </div>
+        <!-- Prepared records -->
+        <div id="prepared-section" class="prepared-section hidden">
 
+            <h3>Prepared records</h3>
 
-    <div class="type-selector" id="type-selector">
+            <div id="prepared-list"></div>
+
+            <div class="prepared-total">
+                <div>
+                    Total expenses
+                    <strong id="prepared-outcome">0</strong>
+                </div>
+                <div>
+                    Total income
+                    <strong id="prepared-income">0</strong>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                id="save-all"
+                class="primary save-button">
+                Save all records
+            </button>
+
+            <p id="batch-message"></p>
+
+        </div>
+
+        <!-- Record editor -->
+        <div id="editor-section">
+
+            <h3 id="editor-title">New record</h3>
+
+            <form id="expense-form">
+
+                <div class="type-selector" id="type-selector">
+
+                    <input
+                        type="number"
+                        id="expense-amount"
+                        class="type-amount expense"
+                        placeholder="Expense"
+                        min="0.01"
+                        step="0.01"
+                        aria-label="Expense amount"
+                    >
+
+                    <input
+                        type="number"
+                        id="income-amount"
+                        class="type-amount income"
+                        placeholder="Income"
+                        min="0.01"
+                        step="0.01"
+                        aria-label="Income amount"
+                    >
+
+                </div>
+
+                <input type="hidden" id="kind">
+
+                <label>
+                    Description
+                    <input
+                        id="reason"
+                        type="text"
+                        maxlength="255"
+                        placeholder="What was this transaction for?"
+                        required
+                    >
+                </label>
+
+                <input id="date" type="hidden">
+
+                <label>
+                    Category <span class="optional">(optional)</span>
+                    <select id="category">
+                        <option value="">No category</option>
+                    </select>
+                </label>
+
+                <label>
+                    Tags <span class="optional">(optional)</span>
+                    <input
+                        id="tag"
+                        type="text"
+                        maxlength="255"
+                        placeholder="car1, home1, child1..."
+                    >
+                    <span class="field-hint">
+                        Separate multiple tags with commas.
+                    </span>
+                </label>
+
+                <button
+                    type="submit"
+                    id="add-prepared"
+                    class="primary save-button">
+                    + Add another record
+                </button>
+
+                <button
+                    type="button"
+                    id="cancel-edit"
+                    class="hidden">
+                    Cancel editing
+                </button>
+
+            </form>
+
+            <p id="form-message"></p>
+
+        </div>
+
+    </section>
+
+    <section id="receipt" class="panel hidden">
+
+        <h2>Extract receipt with AI</h2>
+
+        <p>
+            Upload an image. It is processed in memory and not stored by this app.
+        </p>
 
         <input
-            type="number"
-            id="expense-amount"
-            class="type-amount expense"
-            placeholder="Expense"
-            min="0.01"
-            step="0.01"
-            aria-label="Expense amount"
+            id="receipt-file"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
         >
 
-        <input
-            type="number"
-            id="income-amount"
-            class="type-amount income"
-            placeholder="Income"
-            min="0.01"
-            step="0.01"
-            aria-label="Income amount"
-        >
-
-    </div>
-
-    <input type="hidden" id="kind">
-
-
-        <label class="amount-label">
-            Amount
-            <input
-                id="amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="0"
-                required
-            >
-        </label>
-
-        <label>
-            Description
-            <input
-                id="reason"
-                type="text"
-                maxlength="255"
-                placeholder="What was this transaction for?"
-                required
-            >
-        </label>
-
-        <!-- Temporary compatibility: backend still requires expense_date -->
-        <input id="date" type="hidden">
-
-        <label>
-            Cash register
-            <select id="cash-register" required></select>
-        </label>
-
-        <label>
-            Category <span class="optional">(optional)</span>
-            <select id="category">
-                <option value="">AI can suggest a category</option>
-            </select>
-        </label>
-
-        <label>
-            Tags <span class="optional">(optional)</span>
-            <input
-                id="tag"
-                type="text"
-                maxlength="255"
-                placeholder="car1, home1, child1..."
-            >
-            <span class="field-hint">Separate multiple tags with commas.</span>
-        </label>
-
-        <button type="submit" class="primary save-button">
-            Save record
+        <button id="extract" class="primary">
+            Extract information
         </button>
 
-    </form>
-
-    <p id="form-message"></p>
-</section>
-
-    <section id="receipt" class="panel hidden"><h2>Extract receipt with AI</h2>
-        <p>Upload an image. It is processed in memory and not stored by this app.</p><input id="receipt-file"
-                                                                                            type="file"
-                                                                                            accept="image/jpeg,image/png,image/webp">
-        <button id="extract" class="primary">Extract information</button>
         <pre id="receipt-result"></pre>
-        <p>Review the extraction before creating financial records. This version does not automatically save receipt
-            items.</p></section>
-    <p id="error" class="error"></p></main>
-<script src="/app.js?v=3"></script>
+
+        <p>
+            Review the extraction before creating financial records.
+            This version does not automatically save receipt items.
+        </p>
+
+    </section>
+
+    <p id="error" class="error"></p>
+
+</main>
+
+<script src="/app.js?v=4"></script>
+
 </body>
 </html>
