@@ -61,18 +61,21 @@ async function refresh() {
     }).join("") : "No records yet."
 }
 
-document.querySelectorAll(".type-button").forEach(button => {
-    button.onclick = () => {
-        const kind = button.dataset.kind;
+document.querySelectorAll(".type-field").forEach(field => {
+    field.addEventListener("click", () => {
+        const kind = field.dataset.kind;
 
         $("kind").value = kind;
 
-        document.querySelectorAll(".type-button").forEach(b => {
-            b.classList.toggle("selected", b === button);
+        document.querySelectorAll(".type-field").forEach(item => {
+            const selected = item === field;
+
+            item.classList.toggle("selected", selected);
+            item.setAttribute("aria-pressed", selected ? "true" : "false");
         });
 
         updateCats();
-    };
+    });
 });
 $("refresh").onclick = () => refresh().catch(e => $("error").textContent = e.message);
 $("date").value = new Date().toISOString().slice(0, 10);

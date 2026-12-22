@@ -38,15 +38,21 @@
     <form id="expense-form">
 
         <div class="type-selector">
-            <button type="button" class="type-button expense selected" data-kind="outcome">
+            <button type="button"
+                    class="type-field expense"
+                    data-kind="outcome"
+                    aria-pressed="false">
                 Expense
             </button>
-            <button type="button" class="type-button income" data-kind="income">
+
+            <button type="button"
+                    class="type-field income"
+                    data-kind="income"
+                    aria-pressed="false">
                 Income
             </button>
         </div>
 
-        <!-- Kept for compatibility with the current JavaScript -->
         <select id="kind" class="hidden">
             <option value="outcome">Expense</option>
             <option value="income">Income</option>
