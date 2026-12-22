@@ -95,5 +95,26 @@ async def handle_update(update: dict, db):
         if markup:
             payload["reply_markup"] = markup
 
-        await tg("sendMessage", payload)
+        # Remove the old reply keyboard
+        await tg(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": text,
+                "reply_markup": {
+                    "remove_keyboard": True
+                },
+            },
+        )
+
+        # Send the working inline Web App button
+        if markup:
+            await tg(
+                "sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": "Open Expenses:",
+                    "reply_markup": markup,
+                },
+            )
 
