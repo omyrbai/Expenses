@@ -191,10 +191,10 @@ function activateAmount(kind) {
     const active = kind === "outcome" ? expenseInput : incomeInput;
     const other = kind === "outcome" ? incomeInput : expenseInput;
 
-    other.value = "";
-    other.classList.remove("filled");
+    // Hide the inactive field, but preserve its value.
     other.classList.add("collapsed");
 
+    // Show and expand the active field.
     active.classList.remove("collapsed");
 
     $("kind").value = kind;

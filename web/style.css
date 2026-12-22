@@ -250,7 +250,7 @@ pre {
 }
 
 .type-amount.collapsed {
-    display: none;
+    display: none !important;
 }
 
 .optional {
