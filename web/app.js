@@ -61,13 +61,30 @@ async function refresh() {
     }).join("") : "No records yet."
 }
 
-$("kind").onchange = updateCats;
+document.querySelectorAll(".type-button").forEach(button => {
+    button.onclick = () => {
+        const kind = button.dataset.kind;
+
+        $("kind").value = kind;
+
+        document.querySelectorAll(".type-button").forEach(b => {
+            b.classList.toggle("selected", b === button);
+        });
+
+        updateCats();
+    };
+});
 $("refresh").onclick = () => refresh().catch(e => $("error").textContent = e.message);
 $("date").value = new Date().toISOString().slice(0, 10);
 $("expense-form").onsubmit = async e => {
     e.preventDefault();
 
     const k = $("kind").value;
+    const tags = $("tag").value
+    .split(",")
+    .map(tag => tag.trim())
+    .filter(Boolean);
+
     const p = {
         expense_date: $("date").value,
         reason: $("reason").value.trim(),
@@ -75,7 +92,7 @@ $("expense-form").onsubmit = async e => {
         category_id: $("category").value
             ? Number($("category").value)
             : null,
-        tag: $("tag").value.trim() || null,
+        tags: tags,
         source: "manual",
         [k]: Number($("amount").value)
     };
