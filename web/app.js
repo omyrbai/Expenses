@@ -56,7 +56,7 @@ function parseAmount(value) {
 
     if (!s) return NaN;
 
-    // Comma means shorthand in thousands.
+    // Comma means shorthand in thousands, e.g. 24,5 = 24500.
     if (s.includes(",")) {
         return Number(s.replace(",", ".")) * 1000;
     }
@@ -66,7 +66,7 @@ function parseAmount(value) {
 }
 
 function formatAmount(value) {
-    return new Intl.NumberFormat("ru-RU", {
+    return new Intl.NumberFormat("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     }).format(value);
