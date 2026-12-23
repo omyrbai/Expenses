@@ -19,6 +19,12 @@ let cats = [];
 let preparedRecords = [];
 let editingIndex = null;
 
+// AI category suggestion state
+let categoryWasManuallySelected = false;
+let categoryCheckKey = "";
+let pendingNewCategory = null;
+let categoryRequestId = 0;
+
 const headers = () => ({
     "X-Telegram-Init-Data": initData
 });
@@ -113,6 +119,116 @@ function updateCats(selectedId = null) {
     }
 }
 
+async function checkCategory() {
+    const reason = $("reason").value.trim();
+    const type = $("kind").value;
+    const message = $("category-ai-message");
+
+    if (!reason || !type || categoryWasManuallySelected) {
+        message.textContent = "";
+        pendingNewCategory = null;
+        return;
+    }
+
+    const checkKey = `${type}:${reason}`;
+
+    // Do not repeat the same request.
+    if (categoryCheckKey === checkKey) {
+        return;
+    }
+
+    categoryCheckKey = checkKey;
+    pendingNewCategory = null;
+
+    const requestId = ++categoryRequestId;
+
+    message.textContent = "Checking category...";
+
+    try {
+        const result = await api("/api/categories/suggest", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                reason,
+                type
+            })
+        });
+
+        // Ignore outdated responses.
+        if (
+            requestId !== categoryRequestId ||
+            $("reason").value.trim() !== reason ||
+            $("kind").value !== type
+        ) {
+            return;
+        }
+
+        if (categoryWasManuallySelected) {
+            message.textContent = "";
+            return;
+        }
+
+        if (result.status === "existing" && result.category_id) {
+            $("category").value = String(result.category_id);
+
+            message.textContent =
+                `Existing category selected: ${result.category_name}`;
+
+        } else if (result.status === "new" && result.category_name) {
+            pendingNewCategory = {
+                name: result.category_name,
+                type
+            };
+
+            $("category").value = "";
+
+            message.textContent =
+                `AI suggests a new category: ${result.category_name}. It will be created when you save the record.`;
+
+        } else {
+            $("category").value = "";
+
+            message.textContent =
+                "AI could not determine a suitable category. Please select one.";
+        }
+
+    } catch (error) {
+        if (requestId === categoryRequestId) {
+            message.textContent =
+                "Could not check category. You can select one manually.";
+        }
+
+        console.error("AI category suggestion error:", error);
+    }
+}
+
+// AI category suggestion events
+
+$("reason").addEventListener("input", () => {
+    categoryCheckKey = "";
+    pendingNewCategory = null;
+    categoryRequestId++;
+
+    if (!categoryWasManuallySelected) {
+        $("category").value = "";
+    }
+
+    $("category-ai-message").textContent = "";
+});
+
+$("reason").addEventListener("blur", () => {
+    checkCategory();
+});
+
+$("category").addEventListener("change", () => {
+    categoryWasManuallySelected = $("category").value !== "";
+
+    pendingNewCategory = null;
+    $("category-ai-message").textContent = "";
+});
+
 async function refresh() {
     const [me, s, regs, c] = await Promise.all([
         api("/api/me"),
@@ -193,6 +309,7 @@ function resetAmountFields() {
 }
 
 function activateAmount(kind) {
+    const previousKind = $("kind").value;
     const active = kind === "outcome" ? expenseInput : incomeInput;
     const other = kind === "outcome" ? incomeInput : expenseInput;
 
@@ -213,6 +330,15 @@ function activateAmount(kind) {
 
     $("kind").value = kind;
     updateCats();
+
+    if (previousKind && previousKind !== kind) {
+        categoryWasManuallySelected = false;
+        categoryCheckKey = "";
+        pendingNewCategory = null;
+        categoryRequestId++;
+
+        $("category-ai-message").textContent = "";
+    }
 }
 
 function updateAmountAppearance(input, kind) {
@@ -274,6 +400,12 @@ function resetEditor() {
     $("expense-form").reset();
 
     resetAmountFields();
+    categoryWasManuallySelected = false;
+    categoryCheckKey = "";
+    pendingNewCategory = null;
+    categoryRequestId++;
+
+    $("category-ai-message").textContent = "";
 
     $("date").value = todayLocal();
 
@@ -424,6 +556,8 @@ $("expense-form").onsubmit = e => {
         category_id: $("category").value
             ? Number($("category").value)
             : null,
+        pending_category_name: pendingNewCategory?.name ?? null,
+        pending_category_type: pendingNewCategory?.type ?? null,
         tags,
         source: "manual",
         outcome: kind === "outcome" ? amount : null,
@@ -494,6 +628,24 @@ $("prepared-list").addEventListener("click", e => {
         }
 
         updateCats(record.category_id);
+
+        categoryWasManuallySelected = Boolean(record.category_id);
+        categoryCheckKey = "";
+        pendingNewCategory = record.pending_category_name
+            ? {
+                name: record.pending_category_name,
+                type: record.pending_category_type
+            }
+            : null;
+
+        categoryRequestId++;
+        $("category-ai-message").textContent = "";
+
+        if (pendingNewCategory) {
+            $("category-ai-message").textContent =
+                `AI suggests a new category: ${pendingNewCategory.name}. It will be created when you save the record.`;
+        }
+
 
         $("form-message").textContent = "";
 

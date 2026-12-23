@@ -248,7 +248,13 @@ def add_expense(
                 "Category type does not match record type.",
             )
 
-    values = data.model_dump(exclude={"tags"})
+    values = data.model_dump(
+        exclude={
+            "tags",
+            "pending_category_name",
+            "pending_category_type",
+        }
+    )
     requested_tags = list(data.tags)
     if data.tag:
         requested_tags.append(data.tag)
@@ -302,6 +308,48 @@ def add_expenses_batch(
                     f"Invalid or inactive cash register ID: {item.cash_register_id}",
                 )
 
+            # Resolve AI-suggested new category
+            if item.pending_category_name:
+                expected_type = (
+                    "outcome" if item.outcome is not None else "income"
+                )
+
+                if item.pending_category_type != expected_type:
+                    raise HTTPException(
+                        400,
+                        f"Invalid suggested category type for: {item.reason}",
+                    )
+
+                category_name = item.pending_category_name.strip()
+
+                if not category_name:
+                    raise HTTPException(
+                        400,
+                        f"Suggested category name cannot be empty for: {item.reason}",
+                    )
+
+                if category_name:
+                    category = (
+                        db.query(Category)
+                        .filter(
+                            func.lower(Category.name) == category_name.lower(),
+                            Category.type == expected_type,
+                            Category.is_active.is_(True),
+                        )
+                        .one_or_none()
+                    )
+
+                    if category is None:
+                        category = Category(
+                            name=category_name,
+                            type=expected_type,
+                        )
+                        db.add(category)
+                        db.flush()
+
+                    item.category_id = category.id
+
+
             # Validate category
             if item.category_id:
                 cat = db.get(Category, item.category_id)
@@ -316,7 +364,13 @@ def add_expenses_batch(
                     )
 
             # Create expense record
-            values = item.model_dump(exclude={"tags"})
+            values = item.model_dump(
+                exclude={
+                    "tags",
+                    "pending_category_name",
+                    "pending_category_type",
+                }
+            )
 
             requested_tags = list(item.tags)
 

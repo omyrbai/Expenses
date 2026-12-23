@@ -20,6 +20,11 @@ class ExpenseCreate(BaseModel):
     unit_price: Decimal | None = Field(default=None, gt=0)
     cash_register_id: int
     category_id: int | None = None
+    pending_category_name: str | None = Field(
+        default=None,
+        max_length=100,
+    )
+    pending_category_type: Literal["outcome", "income"] | None = None
     source: Literal["manual", "receipt"] = "manual"
 
     @model_validator(mode="after")
