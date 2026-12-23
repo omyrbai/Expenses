@@ -222,10 +222,20 @@ incomeInput.addEventListener("input", () => {
 });
 
 expenseInput.addEventListener("blur", () => {
+    if (expenseInput.value.trim() === "") {
+        resetAmountFields();
+        return;
+    }
+
     formatAmountOnBlur(expenseInput);
 });
 
 incomeInput.addEventListener("blur", () => {
+    if (incomeInput.value.trim() === "") {
+        resetAmountFields();
+        return;
+    }
+
     formatAmountOnBlur(incomeInput);
 });
 
