@@ -99,3 +99,16 @@ class CashRegisterOut(BaseModel):
     name: str
     currency_code: str
     is_active: bool
+
+
+class CategorySuggestRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=255)
+    type: Literal["outcome", "income"]
+
+
+class CategorySuggestResponse(BaseModel):
+    status: Literal["existing", "new", "uncertain"]
+    category_id: int | None = None
+    category_name: str | None = None
+    confidence: float
+    reason: str = ""

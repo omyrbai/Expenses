@@ -22,10 +22,13 @@ from app.schemas import (
     CategoryOut,
     CashRegisterCreate,
     CashRegisterOut,
+    CategorySuggestRequest,
+    CategorySuggestResponse,
 )
 from app.services.telegram_auth import get_current_user
 from app.services.bot import handle_update
 from app.services.ai_receipt import extract_receipt
+from app.services.ai_category import suggest_category
 from app.core.config import settings
 
 
@@ -114,6 +117,42 @@ def categories(
         .all()
     )
 
+@router.post(
+    "/categories/suggest",
+    response_model=CategorySuggestResponse,
+)
+def category_suggest(
+    data: CategorySuggestRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    reason = data.reason.strip()
+
+    if not reason:
+        raise HTTPException(400, "Description cannot be empty.")
+
+    existing_categories = (
+        db.query(Category)
+        .filter(
+            Category.is_active.is_(True),
+            Category.type == data.type,
+        )
+        .all()
+    )
+
+    try:
+        result = suggest_category(
+            reason=reason,
+            transaction_type=data.type,
+            categories=existing_categories,
+        )
+    except Exception:
+        raise HTTPException(
+            503,
+            "Could not get an AI category suggestion.",
+        )
+
+    return result
 
 @router.post("/categories", response_model=CategoryOut)
 def add_category(
