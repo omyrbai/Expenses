@@ -108,15 +108,25 @@
 
                 <input type="hidden" id="kind">
 
-                <label>
-                    Unit price <span class="optional">(optional)</span>
-                    <input
-                        id="unit-price"
-                        type="text"
-                        inputmode="decimal"
-                        placeholder="e.g. 40 000"
-                    >
-                </label>
+                <div class="unit-price-row">
+                    <label>
+                        Unit price (UZS)
+                        <span class="optional">(optional)</span>
+                        <input
+                            id="unit-price"
+                            type="text"
+                            inputmode="decimal"
+                            placeholder="e.g. 40 000"
+                        >
+                    </label>
+
+                    <div class="quantity-display">
+                        <label for="calculated-quantity">
+                            Quantity
+                        </label>
+                        <div id="calculated-quantity">—</div>
+                    </div>
+                </div>
 
                 <label>
                     Unit of measurement <span class="optional">(optional)</span>

@@ -356,6 +356,46 @@ async function refresh() {
         : "No records yet.";
 }
 
+// Unit price and calculated quantity
+
+const unitPriceInput = $("unit-price");
+
+function updateCalculatedQuantity() {
+    const amountInput = $("kind").value === "income"
+        ? incomeInput
+        : expenseInput;
+
+    const amount = parseAmount(amountInput.value);
+    const unitPrice = parseAmount(unitPriceInput.value);
+    const unit = $("unit").value;
+
+    const quantityElement = $("calculated-quantity");
+
+    if (
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        !Number.isFinite(unitPrice) ||
+        unitPrice <= 0
+    ) {
+        quantityElement.textContent = "—";
+        return;
+    }
+
+    const quantity = amount / unitPrice;
+
+    quantityElement.textContent =
+        `${quantity.toFixed(4)} ${unit}`;
+}
+
+unitPriceInput.addEventListener("blur", () => {
+    formatAmountOnBlur(unitPriceInput);
+    updateCalculatedQuantity();
+});
+
+unitPriceInput.addEventListener("input", updateCalculatedQuantity);
+
+$("unit").addEventListener("change", updateCalculatedQuantity);
+
 // Amount fields
 
 const expenseInput = $("expense-amount");
@@ -434,30 +474,35 @@ incomeInput.addEventListener("focus", () => {
 
 expenseInput.addEventListener("input", () => {
     updateAmountAppearance(expenseInput, "outcome");
+    updateCalculatedQuantity();
 });
 
 incomeInput.addEventListener("input", () => {
     updateAmountAppearance(incomeInput, "income");
+    updateCalculatedQuantity();
 });
 
 expenseInput.addEventListener("blur", () => {
     if (expenseInput.value.trim() === "") {
         resetAmountFields();
+        updateCalculatedQuantity();
         return;
     }
 
     formatAmountOnBlur(expenseInput);
+    updateCalculatedQuantity();
 });
 
 incomeInput.addEventListener("blur", () => {
     if (incomeInput.value.trim() === "") {
         resetAmountFields();
+        updateCalculatedQuantity();
         return;
     }
 
     formatAmountOnBlur(incomeInput);
+    updateCalculatedQuantity();
 });
-
 // Date
 
 function todayLocal() {
@@ -489,7 +534,8 @@ function resetEditor() {
     $("cancel-edit").classList.add("hidden");
 
     $("form-message").textContent = "";
-
+    // Reset calculated quantity display
+    $("calculated-quantity").textContent = "—";
     editingIndex = null;
 }
 
@@ -632,9 +678,10 @@ $("expense-form").onsubmit = e => {
         .split(",")
         .map(tag => tag.trim())
         .filter(Boolean);
-    const unitPriceInput = $("unit-price").value.trim();
-    const unitPrice = unitPriceInput
-        ? Number(unitPriceInput.replace(/[\s\u00A0\u202F]/g, "").replace(",", "."))
+    const unitPriceText = $("unit-price").value.trim();
+
+    const unitPrice = unitPriceText
+        ? parseAmount(unitPriceText)
         : null;
 
     if (unitPriceInput && (!Number.isFinite(unitPrice) || unitPrice <= 0)) {
@@ -715,6 +762,8 @@ $("prepared-list").addEventListener("click", e => {
         $("tag").value = record.tags.join(", ");
         $("unit-price").value = record.unit_price ?? "";
         $("unit").value = record.unit ?? "";
+
+        formatAmountOnBlur(unitPriceInput);
         if (record.outcome !== null) {
             expenseInput.value = formatAmount(record.outcome);
             activateAmount("outcome");
@@ -724,6 +773,7 @@ $("prepared-list").addEventListener("click", e => {
             activateAmount("income");
             incomeInput.classList.add("filled");
         }
+        updateCalculatedQuantity();
 
         updateCats(record.category_id);
 
