@@ -182,11 +182,12 @@ function resetAmountFields() {
         "active-expense",
         "active-income"
     );
-    console.log("After reset:", {
-        expense: expenseInput.className,
-        income: incomeInput.className,
-        parent: $("type-selector").className
-    });
+
+    $("form-message").textContent =
+        "Expense: " + expenseInput.className +
+        " | Income: " + incomeInput.className +
+        " | Parent: " + $("type-selector").className;
+
     $("kind").value = "";
     updateCats();
 }
