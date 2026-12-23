@@ -183,13 +183,13 @@ function resetAmountFields() {
         "active-income"
     );
 
+    $("kind").value = "";
+    updateCats();
+
     $("form-message").textContent =
         "Expense: " + expenseInput.className +
         " | Income: " + incomeInput.className +
         " | Parent: " + $("type-selector").className;
-
-    $("kind").value = "";
-    updateCats();
 }
 
 function activateAmount(kind) {
