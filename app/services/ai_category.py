@@ -58,6 +58,7 @@ Uncertain:
 
     response = client.chat.completions.create(
         model=settings.openai_model,
+        max_tokens=250,
         response_format={"type": "json_object"},
         messages=[
 
