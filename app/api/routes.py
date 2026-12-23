@@ -147,6 +147,9 @@ def category_suggest(
             categories=existing_categories,
         )
     except Exception:
+        import logging
+        logging.exception("AI category suggestion failed")
+
         raise HTTPException(
             503,
             "Could not get an AI category suggestion.",
