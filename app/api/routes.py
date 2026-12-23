@@ -29,6 +29,7 @@ from app.services.telegram_auth import get_current_user
 from app.services.bot import handle_update
 from app.services.ai_receipt import extract_receipt
 from app.services.ai_category import suggest_category
+from app.services.category_history import find_category_from_history
 from app.core.config import settings
 
 
@@ -130,6 +131,15 @@ def category_suggest(
 
     if not reason:
         raise HTTPException(400, "Description cannot be empty.")
+    # Check previously categorized transactions first.
+    history_result = find_category_from_history(
+        db=db,
+        reason=reason,
+        transaction_type=data.type,
+    )
+
+    if history_result is not None:
+        return history_result
 
     existing_categories = (
         db.query(Category)
