@@ -57,6 +57,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
 
 const money = n => new Intl.NumberFormat().format(Number(n || 0));
 
+
 function parseAmount(value) {
     let s = String(value).trim().replace(/[\s\u00A0\u202F]/g, "");
 
@@ -68,7 +69,15 @@ function parseAmount(value) {
     }
 
     // Dot means a normal decimal amount.
-    return Number(s);
+    const amount = Number(s);
+
+    // Whole numbers below 1000 are shorthand in thousands.
+    // Example: 14 = 14000.
+    if (Number.isInteger(amount) && amount > 0 && amount < 1000) {
+        return amount * 1000;
+    }
+
+    return amount;
 }
 
 function formatAmount(value) {
