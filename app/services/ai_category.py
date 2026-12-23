@@ -60,9 +60,37 @@ Uncertain:
         model=settings.openai_model,
         response_format={"type": "json_object"},
         messages=[
+
             {
                 "role": "system",
-                "content": "You are a careful household expense categorization assistant.",
+                "content": """
+            You are a careful household expense categorization assistant.
+
+            You understand Uzbek, Karakalpak, Russian and English.
+
+            Karakalpak users often type simplified Latin spellings
+            without apostrophes because of keyboard convenience.
+
+            Recognize these spelling conventions:
+
+            - a' or a -> á (when context indicates á)
+            - g' or g -> ǵ (when context indicates ǵ)
+            - o' or o -> ó (when context indicates ó)
+            - n' or n -> ń (when context indicates ń)
+            - u' or u -> ú (when context indicates ú)
+            - i may represent ı in Karakalpak words.
+
+            Examples:
+            - goza and g'oza may mean ǵoza.
+            - Do not assume every ordinary g, a, o, n, u or i
+              should be replaced.
+            - Interpret spelling using the surrounding context.
+
+            Understand the intended meaning even when users omit
+            apostrophes or use simplified spelling.
+
+            Do not modify the original transaction description.
+            """
             },
             {
                 "role": "user",
