@@ -109,6 +109,37 @@
                 <input type="hidden" id="kind">
 
                 <label>
+                    Unit price <span class="optional">(optional)</span>
+                    <input
+                        id="unit-price"
+                        type="text"
+                        inputmode="decimal"
+                        placeholder="e.g. 40 000"
+                    >
+                </label>
+
+                <label>
+                    Unit of measurement <span class="optional">(optional)</span>
+                    <select id="unit">
+                        <option value="">Select unit</option>
+                        <option value="kg">Kilogram (kg)</option>
+                        <option value="g">Gram (g)</option>
+                        <option value="litre">Litre (L)</option>
+                        <option value="ml">Millilitre (ml)</option>
+                        <option value="piece">Piece</option>
+                        <option value="pack">Pack</option>
+                        <option value="box">Box</option>
+                        <option value="metre">Metre (m)</option>
+                        <option value="cm">Centimetre (cm)</option>
+                        <option value="m2">Square metre (m²)</option>
+                        <option value="m3">Cubic metre (m³)</option>
+                        <option value="tonne">Tonne</option>
+                        <option value="hour">Hour</option>
+                        <option value="day">Day</option>
+                    </select>
+                </label>
+
+                <label>
                     Description
                     <input
                         id="reason"

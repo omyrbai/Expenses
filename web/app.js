@@ -226,6 +226,62 @@ $("reason").addEventListener("input", () => {
 
     $("category-ai-message").textContent = "";
 });
+// Suggest unit of measurement based on description
+
+const unitRules = [
+    { unit: "kg", words: /\b(fish|meat|beef|chicken|rice|sugar|flour|potato|onion|apple|banana|tomato|sazan|go'sht|guruch|shakar|un|kartoshka|piyoz|olma|baliq)\b/i },
+    { unit: "litre", words: /\b(milk|water|oil|juice|petrol|diesel|benzin|sut|suv|yog')\b/i },
+    { unit: "piece", words: /\b(egg|eggs|bread|loaf|phone|chair|table|non|tuxum|dona)\b/i },
+    { unit: "pack", words: /\b(pack|packet|sachet|paket|qadoq)\b/i },
+    { unit: "box", words: /\b(box|carton|quti|korobka)\b/i },
+    { unit: "metre", words: /\b(cable|wire|rope|fabric|cloth|kabel|sim|mato)\b/i },
+    { unit: "m2", words: /\b(tile|carpet|flooring|laminate|plitka|kovrolin)\b/i },
+    { unit: "m3", words: /\b(concrete|sand|gravel|beton|qum|shag'al)\b/i },
+    { unit: "hour", words: /\b(repair|service|labour|work|ta'mirlash|xizmat)\b/i },
+    { unit: "day", words: /\b(rent|rental|daily|ijara)\b/i }
+];
+
+function suggestUnit() {
+    const description = $("reason").value.trim().toLowerCase();
+    const select = $("unit");
+
+    if (!description) return;
+
+    const matchedRule = unitRules.find(rule =>
+        rule.words.test(description)
+    );
+
+    if (!matchedRule) return;
+
+    const selectedValue = select.value;
+    const options = Array.from(select.options);
+
+    // Keep the placeholder first and move the suggested unit to the top.
+    const placeholder = options.find(option => option.value === "");
+    const suggested = options.find(
+        option => option.value === matchedRule.unit
+    );
+
+    if (!suggested) return;
+
+    const remaining = options.filter(
+        option => option.value !== "" &&
+                  option.value !== matchedRule.unit
+    );
+
+    select.innerHTML = "";
+
+    if (placeholder) select.appendChild(placeholder);
+
+    select.appendChild(suggested);
+
+    remaining.forEach(option => select.appendChild(option));
+
+    // Preserve the user's previous selection.
+    select.value = selectedValue || matchedRule.unit;
+}
+
+$("reason").addEventListener("input", suggestUnit);
 
 $("reason").addEventListener("blur", () => {
     checkCategory();
@@ -281,6 +337,15 @@ async function refresh() {
                             ${esc(x.expense_date)}
                             ${x.tag ? " · #" + esc(x.tag) : ""}
                         </div>
+
+                        ${x.unit_price ? `
+                            <div class="meta">
+                                Unit price: ${money(x.unit_price)}
+                                ${x.quantity !== null && x.quantity !== undefined
+                                    ? ` · Quantity: ${Number(x.quantity).toFixed(4)} ${esc(x.unit || "")}`
+                                    : ""}
+                            </div>
+                        ` : ""}
                     </div>
                     <b class="${inc ? "positive" : "negative"}">
                         ${inc ? "+" : "−"}${money(inc ? x.income : x.outcome)}
@@ -458,7 +523,9 @@ function renderPrepared() {
     $("prepared-list").innerHTML = preparedRecords.map((x, index) => {
         const isIncome = x.income !== null;
         const amount = isIncome ? x.income : x.outcome;
-
+        const calculatedQuantity = x.unit_price
+            ? amount / x.unit_price
+            : null;
         const category = cats.find(
             c => c.id === x.category_id
         );
@@ -478,6 +545,14 @@ function renderPrepared() {
                             ? x.tags.map(t => "#" + esc(t)).join(" ")
                             : "No tags"}
                     </div>
+                    ${x.unit_price ? `
+                        <div class="meta">
+                            Unit price: ${money(x.unit_price)}
+                            ${calculatedQuantity !== null
+                                ? ` · Quantity: ${calculatedQuantity.toFixed(4)} ${esc(x.unit || "")}`
+                                : ""}
+                        </div>
+                    ` : ""}
                 </div>
 
                 <b class="${isIncome ? "positive" : "negative"}">
@@ -557,7 +632,18 @@ $("expense-form").onsubmit = e => {
         .split(",")
         .map(tag => tag.trim())
         .filter(Boolean);
+    const unitPriceInput = $("unit-price").value.trim();
+    const unitPrice = unitPriceInput
+        ? Number(unitPriceInput.replace(/[\s\u00A0\u202F]/g, "").replace(",", "."))
+        : null;
 
+    if (unitPriceInput && (!Number.isFinite(unitPrice) || unitPrice <= 0)) {
+        $("form-message").textContent =
+            "Please enter a valid unit price greater than zero.";
+        return;
+    }
+
+    const unit = $("unit").value || null;
     const record = {
         expense_date: $("date").value,
         reason,
@@ -568,6 +654,8 @@ $("expense-form").onsubmit = e => {
         pending_category_name: pendingNewCategory?.name ?? null,
         pending_category_type: pendingNewCategory?.type ?? null,
         tags,
+        unit_price: unitPrice,
+        unit: unit,
         source: "manual",
         outcome: kind === "outcome" ? amount : null,
         income: kind === "income" ? amount : null
@@ -625,7 +713,8 @@ $("prepared-list").addEventListener("click", e => {
         $("reason").value = record.reason;
         $("date").value = record.expense_date;
         $("tag").value = record.tags.join(", ");
-
+        $("unit-price").value = record.unit_price ?? "";
+        $("unit").value = record.unit ?? "";
         if (record.outcome !== null) {
             expenseInput.value = formatAmount(record.outcome);
             activateAmount("outcome");
