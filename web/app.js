@@ -178,6 +178,11 @@ function resetAmountFields() {
     expenseInput.classList.remove("filled", "collapsed");
     incomeInput.classList.remove("filled", "collapsed");
 
+    $("type-selector").classList.remove(
+        "active-expense",
+        "active-income"
+    );
+
     $("kind").value = "";
     updateCats();
 }
@@ -185,6 +190,15 @@ function resetAmountFields() {
 function activateAmount(kind) {
     const active = kind === "outcome" ? expenseInput : incomeInput;
     const other = kind === "outcome" ? incomeInput : expenseInput;
+
+    $("type-selector").classList.toggle(
+        "active-expense",
+        kind === "outcome"
+    );
+    $("type-selector").classList.toggle(
+        "active-income",
+        kind === "income"
+    );
 
     // Hide the inactive field, but preserve its value.
     other.classList.add("collapsed");

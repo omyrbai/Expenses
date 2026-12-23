@@ -223,27 +223,13 @@ pre {
     opacity: 1;
 }
 
-.type-amount.expense:focus {
-    grid-column: 1 / -1;
-    border: 2px solid #d94b4b;
-    background: #fff0f0;
-    outline: none;
-}
-
-.type-amount.income:focus {
-    grid-column: 1 / -1;
-    border: 2px solid #269b69;
-    background: #eaf8f0;
-    outline: none;
-}
-
-.type-amount.expense.filled {
+.type-selector.active-expense .type-amount.expense {
     grid-column: 1 / -1;
     border: 2px solid #d94b4b;
     background: #fff0f0;
 }
 
-.type-amount.income.filled {
+.type-selector.active-income .type-amount.income {
     grid-column: 1 / -1;
     border: 2px solid #269b69;
     background: #eaf8f0;
