@@ -11,7 +11,6 @@ class ExpenseCreate(BaseModel):
     outcome: Decimal | None = Field(default=None, gt=0)
     income: Decimal | None = Field(default=None, gt=0)
     reason: str = Field(min_length=1, max_length=255)
-    cleaned_reason: str | None = Field(default=None, max_length=255)
     # `tag` is retained temporarily for compatibility; new clients should send `tags`.
     tag: str | None = Field(default=None, max_length=50)
     tags: list[str] = Field(default_factory=list)
@@ -48,7 +47,6 @@ class ExpenseOut(BaseModel):
     outcome: Decimal | None
     income: Decimal | None
     reason: str
-    cleaned_reason: str | None
     tag: str | None
     tags: list[TagOut]
     quantity: Decimal | None

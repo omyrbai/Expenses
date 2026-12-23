@@ -116,7 +116,6 @@ class Expense(Base):
     outcome: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
     income: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
-    cleaned_reason: Mapped[str | None] = mapped_column(String(255))
     # Kept temporarily for compatibility with the current frontend.
     tag: Mapped[str | None] = mapped_column(String(50))
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
