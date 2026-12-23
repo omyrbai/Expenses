@@ -118,7 +118,7 @@ class Expense(Base):
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
     # Kept temporarily for compatibility with the current frontend.
     tag: Mapped[str | None] = mapped_column(String(50))
-    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     unit: Mapped[str | None] = mapped_column(String(30))
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
     cash_register_id: Mapped[int] = mapped_column(

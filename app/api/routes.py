@@ -1,5 +1,6 @@
 
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import (
     APIRouter,
@@ -268,6 +269,18 @@ def add_expense(
             "pending_category_type",
         }
     )
+
+    # Calculate quantity when unit price is provided.
+    total_amount = data.outcome if data.outcome is not None else data.income
+
+    if data.unit_price is not None:
+        quantity = total_amount / data.unit_price
+
+        values["quantity"] = quantity.quantize(
+            Decimal("0.0001"),
+            rounding=ROUND_HALF_UP,
+        )
+
     requested_tags = list(data.tags)
     if data.tag:
         requested_tags.append(data.tag)
@@ -384,6 +397,17 @@ def add_expenses_batch(
                     "pending_category_type",
                 }
             )
+
+            # Calculate quantity when unit price is provided.
+            total_amount = item.outcome if item.outcome is not None else item.income
+
+            if item.unit_price is not None:
+                quantity = total_amount / item.unit_price
+
+                values["quantity"] = quantity.quantize(
+                    Decimal("0.0001"),
+                    rounding=ROUND_HALF_UP,
+                )
 
             requested_tags = list(item.tags)
 

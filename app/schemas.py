@@ -14,7 +14,12 @@ class ExpenseCreate(BaseModel):
     # `tag` is retained temporarily for compatibility; new clients should send `tags`.
     tag: str | None = Field(default=None, max_length=50)
     tags: list[str] = Field(default_factory=list)
-    quantity: Decimal | None = Field(default=None, gt=0)
+    quantity: Decimal | None = Field(
+        default=None,
+        gt=0,
+        max_digits=12,
+        decimal_places=4,
+    )
     unit: str | None = Field(default=None, max_length=30)
     unit_price: Decimal | None = Field(default=None, gt=0)
     cash_register_id: int
