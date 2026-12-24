@@ -511,3 +511,69 @@ button:disabled {
         font-size: 14px;
     }
 }
+
+
+/* Compact record editor */
+#editor-section form {
+    gap: 4px;
+}
+
+#editor-section input:not([type="hidden"]),
+#editor-section select {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 13px;
+    border-radius: 7px;
+}
+
+#editor-section .type-selector {
+    gap: 6px;
+}
+
+#editor-section .type-amount {
+    min-height: 37px;
+    padding: 5px 7px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#editor-section .unit-price-row {
+    grid-template-columns: minmax(0, 1fr) 85px;
+    gap: 6px;
+}
+
+#editor-section .quantity-display {
+    min-width: 0;
+    padding-bottom: 3px;
+}
+
+#editor-section .quantity-display label {
+    font-size: 11px;
+    margin-bottom: 2px;
+}
+
+#editor-section #calculated-quantity {
+    font-size: 13px;
+}
+
+#editor-section .field-hint {
+    font-size: 10px;
+    line-height: 1.2;
+    margin: 0;
+}
+
+#editor-section h3 {
+    margin-bottom: 4px;
+    font-size: 14px;
+}
+
+#editor-section .save-button {
+    margin-top: 3px;
+    padding: 8px;
+    font-size: 13px;
+}
+
+#editor-section #cancel-edit {
+    padding: 7px;
+    font-size: 12px;
+}
