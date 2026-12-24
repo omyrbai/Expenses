@@ -377,7 +377,7 @@ function updateCalculatedQuantity() {
         !Number.isFinite(unitPrice) ||
         unitPrice <= 0
     ) {
-        quantityElement.textContent = "—";
+        quantityElement.textContent = "";
         return;
     }
 

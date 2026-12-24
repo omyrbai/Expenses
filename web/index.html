@@ -111,20 +111,46 @@
 
             <input type="hidden" id="kind">
 
+
             <div class="unit-price-row">
+
                 <input
                     id="unit-price"
                     type="text"
                     inputmode="decimal"
-                    placeholder="Unit price (UZS)"
+                    placeholder="Unit price"
                     aria-label="Unit price in UZS (optional)"
                 >
 
-                <div class="quantity-display">
-                    <label for="calculated-quantity">Quantity</label>
-                    <div id="calculated-quantity">—</div>
-                </div>
+                <input
+                    id="calculated-quantity"
+                    type="text"
+                    inputmode="none"
+                    placeholder="Qty"
+                    aria-label="Calculated quantity"
+                    readonly
+                >
+
+                <select id="unit" aria-label="Unit of measurement">
+                    <option value="">Unit</option>
+                    <option value="kg">kg</option>
+                    <option value="g">g</option>
+                    <option value="litre">L</option>
+                    <option value="ml">ml</option>
+                    <option value="piece">pc</option>
+                    <option value="pack">pack</option>
+                    <option value="box">box</option>
+                    <option value="metre">m</option>
+                    <option value="cm">cm</option>
+                    <option value="m2">m²</option>
+                    <option value="m3">m³</option>
+                    <option value="tonne">tonne</option>
+                    <option value="hour">hour</option>
+                    <option value="day">day</option>
+                </select>
+
             </div>
+
 
             <select id="unit" aria-label="Unit of measurement (optional)">
                 <option value="">Unit (optional)</option>
