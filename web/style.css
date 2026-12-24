@@ -456,3 +456,58 @@ button:disabled {
     color: #17202b;
     white-space: nowrap;
 }
+
+/* More compact mobile record form */
+@media (max-width: 450px) {
+    .app {
+        padding: 12px 8px;
+    }
+
+    .panel {
+        padding: 11px;
+    }
+
+    .panel h2 {
+        margin-bottom: 10px;
+        font-size: 17px;
+    }
+
+    form {
+        gap: 5px;
+    }
+
+    input,
+    select {
+        min-height: 36px;
+        padding: 7px 9px;
+        font-size: 14px;
+    }
+
+    .type-selector {
+        gap: 8px;
+    }
+
+    .type-amount {
+        min-height: 40px;
+        padding: 7px 8px;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    .unit-price-row {
+        gap: 7px;
+    }
+
+    .quantity-display {
+        padding-bottom: 3px;
+    }
+
+    .prepared-section {
+        padding: 7px;
+    }
+
+    #add-prepared {
+        padding: 9px;
+        font-size: 14px;
+    }
+}
