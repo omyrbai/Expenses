@@ -333,7 +333,7 @@ pre {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 37px;
+    height: 37px;
     padding: 5px 7px;
     box-sizing: border-box;
     border-radius: 7px;
