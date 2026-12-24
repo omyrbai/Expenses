@@ -541,17 +541,22 @@ function renderPrepared() {
                         · ${esc(category?.name || "No category")}
                     </div>
 
-                    <div class="meta">
-                        ${x.tags.length
-                            ? x.tags.map(t => "#" + esc(t)).join(" ")
-                            : "No tags"}
-                    </div>
-                    ${x.unit_price ? `
+                    ${x.tags.length ? `
                         <div class="meta">
-                            Unit price: ${money(x.unit_price)}
-                            ${calculatedQuantity !== null
-                                ? ` · Quantity: ${calculatedQuantity.toFixed(4)} ${esc(x.unit || "")}`
-                                : ""}
+                            ${x.tags.map(t => "#" + esc(t)).join(" ")}
+                        </div>
+                    ` : ""}
+                    ${x.unit_price ? `
+                        <div class="meta prepared-unit-meta">
+                            <span title="Unit price">
+                                💵 ${money(x.unit_price)}
+                            </span>
+
+                            ${calculatedQuantity !== null ? `
+                                <span title="Quantity">
+                                    📦 ${calculatedQuantity.toFixed(4)} ${esc(x.unit || "")}
+                                </span>
+                            ` : ""}
                         </div>
                     ` : ""}
                 </div>
