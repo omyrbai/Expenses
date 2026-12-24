@@ -230,15 +230,15 @@ $("reason").addEventListener("input", () => {
 
 const unitRules = [
     { unit: "kg", words: /\b(fish|meat|beef|chicken|rice|sugar|flour|potato|onion|apple|banana|tomato|sazan|go'sht|guruch|shakar|un|kartoshka|piyoz|olma|baliq)\b/i },
-    { unit: "litre", words: /\b(milk|water|oil|juice|petrol|diesel|benzin|sut|suv|yog')\b/i },
-    { unit: "piece", words: /\b(egg|eggs|bread|loaf|phone|chair|table|non|tuxum|dona)\b/i },
-    { unit: "pack", words: /\b(pack|packet|sachet|paket|qadoq)\b/i },
-    { unit: "box", words: /\b(box|carton|quti|korobka)\b/i },
-    { unit: "metre", words: /\b(cable|wire|rope|fabric|cloth|kabel|sim|mato)\b/i },
+    { unit: "litr", words: /\b(milk|water|oil|juice|petrol|diesel|benzin|sut|suv|yog')\b/i },
+    { unit: "shtuk", words: /\b(egg|eggs|bread|loaf|phone|chair|table|non|tuxum|dona)\b/i },
+    { unit: "pachka", words: /\b(pack|packet|sachet|paket|qadoq)\b/i },
+    { unit: "korobka", words: /\b(box|carton|quti|korobka)\b/i },
+    { unit: "metr", words: /\b(cable|wire|rope|fabric|cloth|kabel|sim|mato)\b/i },
     { unit: "m2", words: /\b(tile|carpet|flooring|laminate|plitka|kovrolin)\b/i },
     { unit: "m3", words: /\b(concrete|sand|gravel|beton|qum|shag'al)\b/i },
-    { unit: "hour", words: /\b(repair|service|labour|work|ta'mirlash|xizmat)\b/i },
-    { unit: "day", words: /\b(rent|rental|daily|ijara)\b/i }
+    { unit: "saat", words: /\b(repair|service|labour|work|ta'mirlash|xizmat)\b/i },
+    { unit: "kún", words: /\b(rent|rental|daily|ijara)\b/i }
 ];
 
 function suggestUnit() {
@@ -385,12 +385,14 @@ function updateCalculatedQuantity() {
     quantityElement.value = quantity.toFixed(3);
 }
 
+unitPriceInput.addEventListener("input", updateCalculatedQuantity);
+
+unitPriceInput.addEventListener("change", updateCalculatedQuantity);
+
 unitPriceInput.addEventListener("blur", () => {
     formatAmountOnBlur(unitPriceInput);
     updateCalculatedQuantity();
 });
-
-unitPriceInput.addEventListener("input", updateCalculatedQuantity);
 
 $("unit").addEventListener("change", updateCalculatedQuantity);
 
@@ -414,10 +416,7 @@ function resetAmountFields() {
     $("kind").value = "";
     updateCats();
 
-    $("form-message").textContent =
-        "Expense: " + expenseInput.className +
-        " | Income: " + incomeInput.className +
-        " | Parent: " + $("type-selector").className;
+    $("form-message").textContent = "";
 }
 
 function activateAmount(kind) {
@@ -533,7 +532,7 @@ function resetEditor() {
 
     $("form-message").textContent = "";
     // Reset calculated quantity display
-    $("calculated-quantity").textContent = "";
+    $("calculated-quantity").value = "";
     editingIndex = null;
 }
 
