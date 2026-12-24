@@ -333,17 +333,17 @@ pre {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 42px;
-    padding: 10px;
+    min-height: 37px;
+    padding: 5px 7px;
     box-sizing: border-box;
-    border-radius: 8px;
-    font-size: 16px;
-    font-weight: 500;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
 }
 
 .prepared-total-item strong {
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 14px;
+    font-weight: 600;
     line-height: normal;
 }
 
@@ -445,13 +445,6 @@ button:disabled {
         height: 29px;
     }
 
-    .prepared-total > div {
-        padding: 9px;
-    }
-
-    .prepared-total strong {
-        font-size: 14px;
-    }
 }
 
 /* More compact mobile record form */
