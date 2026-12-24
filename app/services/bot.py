@@ -27,6 +27,9 @@ async def handle_update(update: dict, db):
     if not message:
         return
 
+    if message.get("chat", {}).get("type") != "private":
+        return
+
     # Only handle /start commands
     if not message.get("text", "").startswith("/start"):
         return

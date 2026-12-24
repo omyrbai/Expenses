@@ -38,6 +38,30 @@ class ExpenseCreate(BaseModel):
         return self
 
 
+class ExpenseUpdate(BaseModel):
+    expense_date: date
+    expense_time: dt_time | None = None
+    outcome: Decimal | None = Field(default=None, gt=0)
+    income: Decimal | None = Field(default=None, gt=0)
+    reason: str = Field(min_length=1, max_length=255)
+    tag: str | None = Field(default=None, max_length=50)
+    tags: list[str] = Field(default_factory=list)
+    quantity: Decimal | None = Field(
+        default=None, gt=0, max_digits=12, decimal_places=4
+    )
+    unit: str | None = Field(default=None, max_length=30)
+    unit_price: Decimal | None = Field(default=None, gt=0)
+    cash_register_id: int
+    category_id: int | None = None
+    source: Literal["manual", "receipt"] = "manual"
+
+    @model_validator(mode="after")
+    def exactly_one_amount(self):
+        if (self.outcome is None) == (self.income is None):
+            raise ValueError("Provide exactly one of outcome or income.")
+        return self
+
+
 class TagOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int

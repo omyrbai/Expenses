@@ -18,7 +18,12 @@ def get_current_user(db: Session, init_data: str | None) -> User:
     if not init_data:
         raise HTTPException(401, "Open this app from the Telegram bot.")
 
-    data = dict(parse_qsl(init_data, keep_blank_values=True))
+    parsed_data = parse_qsl(init_data, keep_blank_values=True)
+
+    if len(parsed_data) != len({key for key, _ in parsed_data}):
+        raise HTTPException(401, "Duplicate Telegram authentication parameters.")
+
+    data = dict(parsed_data)
 
     received_hash = data.pop("hash", None)
     if not received_hash:

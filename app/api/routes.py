@@ -18,6 +18,7 @@ from app.db.database import get_db
 from app.db.models import User, Expense, Category, CategoryAlias, Tag, CashRegister
 from app.schemas import (
     ExpenseCreate,
+    ExpenseUpdate,
     ExpenseOut,
     CategoryCreate,
     CategoryOut,
@@ -56,8 +57,8 @@ async def telegram_webhook(
     db: Session = Depends(get_db),
 ):
     if (
-        settings.telegram_webhook_secret
-        and x_telegram_bot_api_secret_token != settings.telegram_webhook_secret
+            not settings.telegram_webhook_secret
+            or x_telegram_bot_api_secret_token != settings.telegram_webhook_secret
     ):
         raise HTTPException(403, "Invalid webhook secret.")
 
@@ -532,6 +533,97 @@ def add_expenses_batch(
         db.rollback()
         raise
 
+
+@router.put("/expenses/{expense_id}", response_model=ExpenseOut)
+def update_expense(
+    expense_id: int,
+    data: ExpenseUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    obj = db.get(Expense, expense_id)
+
+    if not obj:
+        raise HTTPException(404, "Record not found.")
+
+    # Validate cash register.
+    cash = db.get(CashRegister, data.cash_register_id)
+
+    if not cash or not cash.is_active:
+        raise HTTPException(400, "Select an active cash register.")
+
+    # Validate category.
+    if data.category_id:
+        cat = db.get(Category, data.category_id)
+        expected = "outcome" if data.outcome is not None else "income"
+
+        if not cat or cat.type != expected or not cat.is_active:
+            raise HTTPException(
+                400,
+                "Category type does not match record type.",
+            )
+
+    # Prepare updated values.
+    values = data.model_dump(exclude={"tags"})
+
+    # Recalculate quantity using the same logic as Add Record.
+    total_amount = data.outcome if data.outcome is not None else data.income
+
+    if data.unit_price is not None:
+        quantity = total_amount / data.unit_price
+
+        values["quantity"] = quantity.quantize(
+            Decimal("0.0001"),
+            rounding=ROUND_HALF_UP,
+        )
+
+    # Prepare tags.
+    requested_tags = list(data.tags)
+
+    if data.tag:
+        requested_tags.append(data.tag)
+
+    unique_names = {}
+
+    for raw_name in requested_tags:
+        name = raw_name.strip()
+
+        if name:
+            unique_names.setdefault(name.casefold(), name)
+
+    try:
+        resolved_tags = []
+
+        for name in unique_names.values():
+            tag_obj = (
+                db.query(Tag)
+                .filter(func.lower(Tag.name) == name.lower())
+                .one_or_none()
+            )
+
+            if tag_obj is None:
+                tag_obj = Tag(name=name)
+                db.add(tag_obj)
+                db.flush()
+
+            resolved_tags.append(tag_obj)
+
+        # Update record fields.
+        # created_by is deliberately not changed.
+        for field, value in values.items():
+            setattr(obj, field, value)
+
+        # Replace existing tags with the updated tag list.
+        obj.tags = resolved_tags
+
+        db.commit()
+        db.refresh(obj)
+
+        return obj
+
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.delete("/expenses/{expense_id}")
