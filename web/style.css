@@ -556,3 +556,37 @@ button:disabled {
     text-align: center;
     font-weight: 600;
 }
+
+.description-input-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+}
+
+.description-input-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+.ai-suggest-btn {
+    flex-shrink: 0;
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    background: #2563eb;
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.ai-suggest-btn:hover {
+    background: #1d4ed8;
+}
+
+.ai-suggest-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}

@@ -151,14 +151,26 @@
 
             </div>
 
-            <input
-                id="reason"
-                type="text"
-                maxlength="255"
-                placeholder="Description — what was it?"
-                aria-label="Description"
-                required
-            >
+            <div class="description-input-row">
+                <input
+                    id="reason"
+                    type="text"
+                    maxlength="255"
+                    placeholder="Description — what was it?"
+                    aria-label="Description"
+                    required
+                >
+
+                <button
+                    type="button"
+                    id="ai-suggest-btn"
+                    class="ai-suggest-btn"
+                    title="Suggest category and unit with AI"
+                    aria-label="Suggest category and unit with AI"
+                >
+                    ✨ AI
+                </button>
+            </div>
 
             <span id="category-ai-message" class="field-hint"></span>
 

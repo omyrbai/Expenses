@@ -1,3 +1,4 @@
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -8,25 +9,18 @@ def find_category_from_history(
     db: Session,
     reason: str,
     transaction_type: str,
-) -> dict | None:
+) -> dict:
 
     reason = reason.strip()
 
     if not reason:
-        return None
+        return {
+            "category": None,
+            "unit": None,
+        }
 
-    query = (
-        db.query(
-            Category.id,
-            Category.name,
-            func.count(Expense.id).label("match_count"),
-        )
-        .join(Expense, Expense.category_id == Category.id)
-        .filter(
-            Expense.reason == reason,
-            Category.type == transaction_type,
-            Category.is_active.is_(True),
-        )
+    query = db.query(Expense).filter(
+        Expense.reason == reason,
     )
 
     if transaction_type == "outcome":
@@ -34,32 +28,85 @@ def find_category_from_history(
     else:
         query = query.filter(Expense.income.is_not(None))
 
-    results = (
-        query
-        .group_by(Category.id, Category.name)
-        .order_by(func.count(Expense.id).desc())
-        .all()
-    )
+    records = query.all()
 
-    if not results:
-        return None
+    # Find the most common category among categorized records.
+    categorized_records = [
+        record for record in records
+        if record.category_id is not None
+    ]
 
-    total_matches = sum(row.match_count for row in results)
-    best_match = results[0]
+    category_result = None
 
-    confidence = best_match.match_count / total_matches
+    if categorized_records:
+        category_counts = {}
 
-    # Require at least 80% agreement between historical matches.
-    if confidence < 0.8:
-        return None
+        for record in categorized_records:
+            category_counts[record.category_id] = (
+                category_counts.get(record.category_id, 0) + 1
+            )
+
+        best_category_id = max(
+            category_counts,
+            key=category_counts.get,
+        )
+
+        confidence = (
+            category_counts[best_category_id]
+            / len(categorized_records)
+        )
+
+        if confidence >= 0.8:
+            category = db.get(Category, best_category_id)
+
+            if category and category.is_active:
+                category_result = {
+                    "id": category.id,
+                    "name": category.name,
+                    "confidence": confidence,
+                    "matches": category_counts[best_category_id],
+                    "total": len(categorized_records),
+                }
+
+    # Find the most common unit among records with a unit.
+    unit_records = [
+        record for record in records
+        if record.unit
+    ]
+
+    unit_result = None
+
+    if unit_records:
+        unit_counts = {}
+
+        for record in unit_records:
+            normalized_unit = record.unit.strip().casefold()
+
+            if normalized_unit:
+                unit_counts[normalized_unit] = (
+                    unit_counts.get(normalized_unit, 0) + 1
+                )
+
+        if unit_counts:
+            best_unit = max(
+                unit_counts,
+                key=unit_counts.get,
+            )
+
+            confidence = (
+                unit_counts[best_unit]
+                / sum(unit_counts.values())
+            )
+
+            if confidence >= 0.8:
+                unit_result = {
+                    "value": best_unit,
+                    "confidence": confidence,
+                    "matches": unit_counts[best_unit],
+                    "total": sum(unit_counts.values()),
+                }
 
     return {
-        "status": "existing",
-        "category_id": best_match.id,
-        "category_name": best_match.name,
-        "confidence": confidence,
-        "reason": (
-            f"Matched {best_match.match_count} of "
-            f"{total_matches} previously categorized records."
-        ),
+        "category": category_result,
+        "unit": unit_result,
     }

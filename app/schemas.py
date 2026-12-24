@@ -115,8 +115,14 @@ class CategorySuggestRequest(BaseModel):
 
 
 class CategorySuggestResponse(BaseModel):
-    status: Literal["existing", "new", "uncertain"]
+    status: Literal["existing", "new", "uncertain"] = "uncertain"
     category_id: int | None = None
     category_name: str | None = None
-    confidence: float
+    confidence: float = 0
     reason: str = ""
+
+    unit: str | None = None
+    unit_confidence: float | None = None
+
+    category_source: Literal["history", "ai", "none"] = "none"
+    unit_source: Literal["history", "ai", "none"] = "none"

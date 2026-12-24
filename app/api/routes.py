@@ -29,7 +29,7 @@ from app.schemas import (
 from app.services.telegram_auth import get_current_user
 from app.services.bot import handle_update
 from app.services.ai_receipt import extract_receipt
-from app.services.ai_category import suggest_category
+from app.services.ai_category import suggest_category_and_unit
 from app.services.category_history import find_category_from_history
 from app.core.config import settings
 
@@ -119,6 +119,7 @@ def categories(
         .all()
     )
 
+
 @router.post(
     "/categories/suggest",
     response_model=CategorySuggestResponse,
@@ -132,39 +133,113 @@ def category_suggest(
 
     if not reason:
         raise HTTPException(400, "Description cannot be empty.")
-    # Check previously categorized transactions first.
+
+    # 1. Check transaction history first.
     history_result = find_category_from_history(
         db=db,
         reason=reason,
         transaction_type=data.type,
     )
 
-    if history_result is not None:
-        return history_result
-
-    existing_categories = (
-        db.query(Category)
-        .filter(
-            Category.is_active.is_(True),
-            Category.type == data.type,
-        )
-        .all()
+    history_category = (
+        history_result.get("category")
+        if history_result else None
     )
 
-    try:
-        result = suggest_category(
-            reason=reason,
-            transaction_type=data.type,
-            categories=existing_categories,
-        )
-    except Exception:
-        import logging
-        logging.exception("AI category suggestion failed")
+    history_unit = (
+        history_result.get("unit")
+        if history_result else None
+    )
 
-        raise HTTPException(
-            503,
-            "Could not get an AI category suggestion.",
+    # 2. Define the units supported by the frontend.
+    allowed_units = [
+        "kg", "g", "litr", "ml", "shtuk",
+        "pachka", "korobka", "metr", "cm",
+        "m2", "m3", "tonna", "saat", "kún",
+    ]
+
+    # 3. Start with reliable history results.
+    result = {
+        "status": "uncertain",
+        "category_id": None,
+        "category_name": None,
+        "confidence": 0,
+        "reason": "",
+        "unit": None,
+        "unit_confidence": None,
+        "category_source": "none",
+        "unit_source": "none",
+    }
+
+    if history_category:
+        result.update({
+            "status": "existing",
+            "category_id": history_category["id"],
+            "category_name": history_category["name"],
+            "confidence": history_category["confidence"],
+            "reason": "Matched previous transactions.",
+            "category_source": "history",
+        })
+
+    if history_unit:
+        result.update({
+            "unit": history_unit["value"],
+            "unit_confidence": history_unit["confidence"],
+            "unit_source": "history",
+        })
+
+    # 4. Use AI only if history could not identify
+    # either category or unit reliably.
+    if not history_category or not history_unit:
+
+        existing_categories = (
+            db.query(Category)
+            .filter(
+                Category.is_active.is_(True),
+                Category.type == data.type,
+            )
+            .all()
         )
+
+        try:
+            ai_result = suggest_category_and_unit(
+                reason=reason,
+                transaction_type=data.type,
+                categories=existing_categories,
+                allowed_units=allowed_units,
+            )
+
+            # Use AI category only if history did not find one.
+            if not history_category:
+                result.update({
+                    "status": ai_result["status"],
+                    "category_id": ai_result.get("category_id"),
+                    "category_name": ai_result.get("category_name"),
+                    "confidence": ai_result.get("confidence", 0),
+                    "reason": ai_result.get("reason", ""),
+                    "category_source": "ai",
+                })
+
+            # Use AI unit only if history did not find one.
+            if not history_unit and ai_result.get("unit"):
+                result.update({
+                    "unit": ai_result["unit"],
+                    "unit_confidence": ai_result.get(
+                        "unit_confidence", 0
+                    ),
+                    "unit_source": "ai",
+                })
+
+        except Exception:
+            import logging
+            logging.exception("Combined AI suggestion failed")
+
+            # Keep any reliable history results.
+            if not history_category and not history_unit:
+                raise HTTPException(
+                    503,
+                    "Could not get an AI suggestion.",
+                )
 
     return result
 

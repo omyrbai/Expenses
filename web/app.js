@@ -21,6 +21,7 @@ let editingIndex = null;
 
 // AI category suggestion state
 let categoryWasManuallySelected = false;
+let unitWasManuallySelected = false;
 let categoryCheckKey = "";
 let pendingNewCategory = null;
 let categoryRequestId = 0;
@@ -128,30 +129,29 @@ function updateCats(selectedId = null) {
     }
 }
 
-async function checkCategory() {
+async function suggestCategoryAndUnit() {
     const reason = $("reason").value.trim();
     const type = $("kind").value;
     const message = $("category-ai-message");
+    const button = $("ai-suggest-btn");
 
-    if (!reason || !type || categoryWasManuallySelected) {
-        message.textContent = "";
-        pendingNewCategory = null;
+    if (!reason || !type) {
+        message.textContent =
+            "Enter a description and select income or expense first.";
         return;
     }
 
     const checkKey = `${type}:${reason}`;
 
-    // Do not repeat the same request.
-    if (categoryCheckKey === checkKey) {
-        return;
-    }
+    if (categoryCheckKey === checkKey) return;
 
     categoryCheckKey = checkKey;
     pendingNewCategory = null;
 
     const requestId = ++categoryRequestId;
 
-    message.textContent = "Checking category...";
+    button.disabled = true;
+    message.textContent = "Analyzing description...";
 
     try {
         const result = await api("/api/categories/suggest", {
@@ -159,57 +159,63 @@ async function checkCategory() {
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                reason,
-                type
-            })
+            body: JSON.stringify({ reason, type })
         });
 
-        // Ignore outdated responses.
         if (
             requestId !== categoryRequestId ||
             $("reason").value.trim() !== reason ||
             $("kind").value !== type
+        ) return;
+
+        const messages = [];
+
+        if (!categoryWasManuallySelected) {
+            if (result.status === "existing" && result.category_id) {
+                $("category").value = String(result.category_id);
+                messages.push(`Category: ${result.category_name}`);
+
+            } else if (result.status === "new" && result.category_name) {
+                pendingNewCategory = {
+                    name: result.category_name,
+                    type
+                };
+
+                $("category").value = "";
+                messages.push(`New category suggested: ${result.category_name}`);
+
+            } else {
+                $("category").value = "";
+                messages.push("Category could not be determined.");
+            }
+        }
+
+        if (
+            !unitWasManuallySelected &&
+            result.unit &&
+            Number(result.unit_confidence || 0) >= 0.7
         ) {
-            return;
+            $("unit").value = result.unit;
+            messages.push(`Unit: ${result.unit}`);
+        } else if (!unitWasManuallySelected) {
+            messages.push("Unit could not be determined.");
         }
 
-        if (categoryWasManuallySelected) {
-            message.textContent = "";
-            return;
-        }
-
-        if (result.status === "existing" && result.category_id) {
-            $("category").value = String(result.category_id);
-
-            message.textContent =
-                `Existing category selected: ${result.category_name}`;
-
-        } else if (result.status === "new" && result.category_name) {
-            pendingNewCategory = {
-                name: result.category_name,
-                type
-            };
-
-            $("category").value = "";
-
-            message.textContent =
-                `AI suggests a new category: ${result.category_name}. It will be created when you save the record.`;
-
-        } else {
-            $("category").value = "";
-
-            message.textContent =
-                "AI could not determine a suitable category. Please select one.";
-        }
+        message.textContent = messages.join(" · ");
+        updateCalculatedQuantity();
 
     } catch (error) {
         if (requestId === categoryRequestId) {
             message.textContent =
-                "Could not check category. You can select one manually.";
+                "Could not get suggestions. You can enter them manually.";
         }
 
-        console.error("AI category suggestion error:", error);
+        console.error("AI suggestion error:", error);
+
+    } finally {
+        if (requestId === categoryRequestId) {
+            button.disabled = false;
+        }
     }
 }
 
@@ -226,65 +232,16 @@ $("reason").addEventListener("input", () => {
 
     $("category-ai-message").textContent = "";
 });
-// Suggest unit of measurement based on description
 
-const unitRules = [
-    { unit: "kg", words: /\b(fish|meat|beef|chicken|rice|sugar|flour|potato|onion|apple|banana|tomato|sazan|go'sht|guruch|shakar|un|kartoshka|piyoz|olma|baliq)\b/i },
-    { unit: "litr", words: /\b(milk|water|oil|juice|petrol|diesel|benzin|sut|suv|yog')\b/i },
-    { unit: "shtuk", words: /\b(egg|eggs|bread|loaf|phone|chair|table|non|tuxum|dona)\b/i },
-    { unit: "pachka", words: /\b(pack|packet|sachet|paket|qadoq)\b/i },
-    { unit: "korobka", words: /\b(box|carton|quti|korobka)\b/i },
-    { unit: "metr", words: /\b(cable|wire|rope|fabric|cloth|kabel|sim|mato)\b/i },
-    { unit: "m2", words: /\b(tile|carpet|flooring|laminate|plitka|kovrolin)\b/i },
-    { unit: "m3", words: /\b(concrete|sand|gravel|beton|qum|shag'al)\b/i },
-    { unit: "saat", words: /\b(repair|service|labour|work|ta'mirlash|xizmat)\b/i },
-    { unit: "kún", words: /\b(rent|rental|daily|ijara)\b/i }
-];
+// AI suggestions happen only when the button is pressed.
+$("ai-suggest-btn").addEventListener(
+    "click",
+    suggestCategoryAndUnit
+);
 
-function suggestUnit() {
-    const description = $("reason").value.trim().toLowerCase();
-    const select = $("unit");
-
-    if (!description) return;
-
-    const matchedRule = unitRules.find(rule =>
-        rule.words.test(description)
-    );
-
-    if (!matchedRule) return;
-
-    const selectedValue = select.value;
-    const options = Array.from(select.options);
-
-    // Keep the placeholder first and move the suggested unit to the top.
-    const placeholder = options.find(option => option.value === "");
-    const suggested = options.find(
-        option => option.value === matchedRule.unit
-    );
-
-    if (!suggested) return;
-
-    const remaining = options.filter(
-        option => option.value !== "" &&
-                  option.value !== matchedRule.unit
-    );
-
-    select.innerHTML = "";
-
-    if (placeholder) select.appendChild(placeholder);
-
-    select.appendChild(suggested);
-
-    remaining.forEach(option => select.appendChild(option));
-
-    // Preserve the user's previous selection.
-    select.value = selectedValue || matchedRule.unit;
-}
-
-$("reason").addEventListener("input", suggestUnit);
-
-$("reason").addEventListener("blur", () => {
-    checkCategory();
+// Track manual unit selection.
+$("unit").addEventListener("change", () => {
+    unitWasManuallySelected = $("unit").value !== "";
 });
 
 $("category").addEventListener("change", () => {
@@ -517,6 +474,7 @@ function resetEditor() {
 
     resetAmountFields();
     categoryWasManuallySelected = false;
+    unitWasManuallySelected = false;
     categoryCheckKey = "";
     pendingNewCategory = null;
     categoryRequestId++;
@@ -775,6 +733,7 @@ $("prepared-list").addEventListener("click", e => {
         updateCats(record.category_id);
 
         categoryWasManuallySelected = Boolean(record.category_id);
+        unitWasManuallySelected = Boolean(record.unit);
         categoryCheckKey = "";
         pendingNewCategory = record.pending_category_name
             ? {
