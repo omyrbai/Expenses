@@ -333,16 +333,18 @@ pre {
     display: flex;
     align-items: center;
     justify-content: center;
+    min-height: 42px;
     padding: 10px;
+    box-sizing: border-box;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 500;
 }
 
 .prepared-total-item strong {
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: normal;
 }
 
 .expense-total {
