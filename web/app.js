@@ -367,7 +367,6 @@ function updateCalculatedQuantity() {
 
     const amount = parseAmount(amountInput.value);
     const unitPrice = parseAmount(unitPriceInput.value);
-    const unit = $("unit").value;
 
     const quantityElement = $("calculated-quantity");
 
@@ -377,14 +376,13 @@ function updateCalculatedQuantity() {
         !Number.isFinite(unitPrice) ||
         unitPrice <= 0
     ) {
-        quantityElement.textContent = "";
+        quantityElement.value = "";
         return;
     }
 
     const quantity = amount / unitPrice;
 
-    quantityElement.textContent =
-        `${quantity.toFixed(4)} ${unit}`;
+    quantityElement.value = quantity.toFixed(3);
 }
 
 unitPriceInput.addEventListener("blur", () => {
@@ -535,7 +533,7 @@ function resetEditor() {
 
     $("form-message").textContent = "";
     // Reset calculated quantity display
-    $("calculated-quantity").textContent = "—";
+    $("calculated-quantity").textContent = "";
     editingIndex = null;
 }
 
@@ -684,7 +682,7 @@ $("expense-form").onsubmit = e => {
         ? parseAmount(unitPriceText)
         : null;
 
-    if (unitPriceInput && (!Number.isFinite(unitPrice) || unitPrice <= 0)) {
+    if (unitPriceText && (!Number.isFinite(unitPrice) || unitPrice <= 0)) {
         $("form-message").textContent =
             "Please enter a valid unit price greater than zero.";
         return;

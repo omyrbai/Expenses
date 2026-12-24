@@ -577,3 +577,29 @@ button:disabled {
     padding: 7px;
     font-size: 12px;
 }
+
+/* Unit price, quantity and unit proportions */
+#editor-section .unit-price-row {
+    display: grid !important;
+    grid-template-columns: 50% 20% 30%;
+    gap: 4px;
+    width: 100%;
+    align-items: center;
+}
+
+#editor-section .unit-price-row > input,
+#editor-section .unit-price-row > select {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    min-height: 34px;
+    padding: 5px 6px;
+    font-size: 12px;
+    box-sizing: border-box;
+}
+
+#editor-section #calculated-quantity {
+    background: #f5f7f9;
+    text-align: center;
+    font-weight: 600;
+}
