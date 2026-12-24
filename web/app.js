@@ -259,7 +259,7 @@ async function refresh() {
         api("/api/categories")
     ]);
 
-    $("user-label").textContent = me.first_name;
+    $("user-label").textContent = me.fullname;
     $("income-total").textContent = money(s.income);
     $("outcome-total").textContent = money(s.outcome);
     $("net-total").textContent = money(s.net);

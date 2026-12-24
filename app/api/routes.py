@@ -70,11 +70,9 @@ async def telegram_webhook(
 def me(user: User = Depends(auth)):
     return {
         "id": user.id,
-        "first_name": user.first_name,
-        "last_name": user.last_name,
+        "fullname": user.fullname,
         "role": user.role,
     }
-
 
 @router.get("/cash-registers", response_model=list[CashRegisterOut])
 def cash_registers(

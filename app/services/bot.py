@@ -27,6 +27,10 @@ async def handle_update(update: dict, db):
     if not message:
         return
 
+    # Only handle /start commands
+    if not message.get("text", "").startswith("/start"):
+        return
+
     chat_id = message["chat"]["id"]
     sender = message.get("from", {})
     telegram_id = sender.get("id")
@@ -34,87 +38,76 @@ async def handle_update(update: dict, db):
     if not telegram_id:
         return
 
-    from app.db.models import User
+    from app.db.models import Identity
 
-    # Check Telegram ID authorization
-    if telegram_id not in settings.allowed_telegram_id_set:
+    # Find the Telegram identity and its linked household user
+    identity = (
+        db.query(Identity)
+        .filter(Identity.telegram_id == telegram_id)
+        .first()
+    )
+
+    if not identity or not identity.is_active:
         await tg(
             "sendMessage",
             {
                 "chat_id": chat_id,
                 "text": "Your Telegram account is not authorized to use Expenses.",
+                "reply_markup": {"remove_keyboard": True},
             },
         )
         return
 
-    # Handle /start
-    if message.get("text", "").startswith("/start"):
-        user = db.query(User).filter(
-            User.telegram_id == telegram_id
-        ).first()
+    user = identity.user
 
-        if user:
-            user.first_name = sender.get("first_name", "User")
-            user.last_name = sender.get("last_name")
-            user.is_active = True
-        else:
-            user = User(
-                telegram_id=telegram_id,
-                phone_number=None,
-                first_name=sender.get("first_name", "User"),
-                last_name=sender.get("last_name"),
-                role="owner" if db.query(User).count() == 0 else "member",
-            )
-            db.add(user)
-
-        db.commit()
-
-        if settings.telegram_webapp_url:
-            markup = {
-                "inline_keyboard": [
-                    [
-                        {
-                            "text": "Open Expenses",
-                            "web_app": {
-                                "url": settings.telegram_webapp_url
-                            },
-                        }
-                    ]
-                ]
-            }
-            text = "Welcome to Expenses. Open the app below:"
-        else:
-            markup = None
-            text = "Mini App URL is not configured yet."
-
-        payload = {
-            "chat_id": chat_id,
-            "text": text,
-        }
-
-        if markup:
-            payload["reply_markup"] = markup
-
-        # Remove the old reply keyboard
+    if not user or not user.is_active:
         await tg(
             "sendMessage",
             {
                 "chat_id": chat_id,
-                "text": text,
-                "reply_markup": {
-                    "remove_keyboard": True
-                },
+                "text": "Your Telegram account is not authorized to use Expenses.",
+                "reply_markup": {"remove_keyboard": True},
             },
         )
+        return
 
-        # Send the working inline Web App button
-        if markup:
-            await tg(
-                "sendMessage",
-                {
-                    "chat_id": chat_id,
-                    "text": "Open Expenses:",
-                    "reply_markup": markup,
-                },
-            )
+    # Authorized user: provide Mini App access
+    if settings.telegram_webapp_url:
+        markup = {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": "Open Expenses",
+                        "web_app": {
+                            "url": settings.telegram_webapp_url
+                        },
+                    }
+                ]
+            ]
+        }
 
+        text = "Welcome to Expenses. Open the app below:"
+    else:
+        markup = None
+        text = "Mini App URL is not configured yet."
+
+    # Remove the old reply keyboard
+    await tg(
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": text,
+            "reply_markup": {"remove_keyboard": True},
+        },
+    )
+
+    # Send the inline Web App button
+    if markup:
+        await tg(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "Open Expenses:",
+                "reply_markup": markup,
+            },
+        )
