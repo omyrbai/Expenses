@@ -1,7 +1,7 @@
 
 import httpx
 from app.core.config import settings
-from import_legacy_data import handle_import_update
+# from import_legacy_data import handle_import_update
 
 
 async def tg(method: str, payload: dict):
@@ -31,8 +31,8 @@ async def handle_update(update: dict, db):
     if message.get("chat", {}).get("type") != "private":
         return
 
-    if await handle_import_update(update, db):
-        return
+    # if await handle_import_update(update, db):
+    #     return
 
     # Only handle /start commands
     if not message.get("text", "").startswith("/start"):
