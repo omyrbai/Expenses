@@ -257,32 +257,36 @@ def _split_camel_case(description: str) -> str:
 
 def _remove_one_tag_occurrence(description: str, tag_name: str) -> str:
     """
-    Remove only the first case-insensitive occurrence of tag_name.
+    Remove the first case-insensitive occurrence of a tag name.
 
-    If whitespace exists on both sides, remove the following single whitespace
-    character and keep the preceding one. This avoids joining adjacent words.
-    If only one side has whitespace, remove that one whitespace character too.
+    If removing the tag would leave an empty description,
+    preserve the original description.
     """
-    if not tag_name:
+    if not description or not tag_name:
         return description
 
-    match = re.search(re.escape(tag_name), description, flags=re.IGNORECASE)
+    pattern = re.compile(re.escape(tag_name), re.IGNORECASE)
+
+    match = pattern.search(description)
+
     if not match:
         return description
 
     start, end = match.span()
-    remove_start, remove_end = start, end
 
-    has_left_space = start > 0 and description[start - 1].isspace()
-    has_right_space = end < len(description) and description[end].isspace()
+    # Remove the tag and one adjacent whitespace character.
+    if end < len(description) and description[end].isspace():
+        end += 1
+    elif start > 0 and description[start - 1].isspace():
+        start -= 1
 
-    if has_right_space:
-        remove_end += 1
-    elif has_left_space:
-        remove_start -= 1
+    cleaned = (description[:start] + description[end:]).strip()
 
-    return description[:remove_start] + description[remove_end:]
+    # Never remove the tag if it is the entire description.
+    if not cleaned:
+        return description.strip()
 
+    return cleaned
 
 def _clean_description(
     original: str,
