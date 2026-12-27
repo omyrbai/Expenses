@@ -255,38 +255,31 @@ def _split_camel_case(description: str) -> str:
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", description)
 
 
-def _remove_one_tag_occurrence(description: str, tag_name: str) -> str:
-    """
-    Remove the first case-insensitive occurrence of a tag name.
-
-    If removing the tag would leave an empty description,
-    preserve the original description.
-    """
+def _remove_one_tag_occurrence(
+    description: str,
+    tag_name: str,
+) -> str:
     if not description or not tag_name:
         return description
 
-    pattern = re.compile(re.escape(tag_name), re.IGNORECASE)
-
-    match = pattern.search(description)
+    match = re.search(
+        re.escape(tag_name),
+        description,
+        flags=re.IGNORECASE,
+    )
 
     if not match:
         return description
 
     start, end = match.span()
 
-    # Remove the tag and one adjacent whitespace character.
     if end < len(description) and description[end].isspace():
         end += 1
     elif start > 0 and description[start - 1].isspace():
         start -= 1
 
-    cleaned = (description[:start] + description[end:]).strip()
+    return (description[:start] + description[end:]).strip()
 
-    # Never remove the tag if it is the entire description.
-    if not cleaned:
-        return description.strip()
-
-    return cleaned
 
 def _clean_description(
     original: str,
@@ -298,12 +291,21 @@ def _clean_description(
     if excel_row <= CAMEL_CASE_LAST_ROW:
         description = _split_camel_case(description)
 
-    # Longer tag names first, so e.g. "car1" is removed before "car".
     for tag_name in sorted(tag_names, key=len, reverse=True):
-        description = _remove_one_tag_occurrence(description, tag_name)
+        previous_description = description
+
+        cleaned = _remove_one_tag_occurrence(
+            description,
+            tag_name,
+        )
+
+        # Never allow removal of a tag to empty the description.
+        if cleaned.strip():
+            description = cleaned
+        else:
+            description = previous_description
 
     return description.strip()
-
 
 # ---------------------------------------------------------------------------
 # Database validation and workbook preparation
