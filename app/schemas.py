@@ -9,7 +9,7 @@ class ExpenseCreate(BaseModel):
     expense_date: date
     expense_time: dt_time | None = None
     outcome: Decimal | None = Field(default=None, gt=0)
-    income: Decimal | None = Field(default=None, gt=0)
+    income: Decimal | None = Field(default=None, ge=0)
     reason: str = Field(min_length=1, max_length=255)
     # `tag` is retained temporarily for compatibility; new clients should send `tags`.
     tag: str | None = Field(default=None, max_length=50)
@@ -42,7 +42,7 @@ class ExpenseUpdate(BaseModel):
     expense_date: date
     expense_time: dt_time | None = None
     outcome: Decimal | None = Field(default=None, gt=0)
-    income: Decimal | None = Field(default=None, gt=0)
+    income: Decimal | None = Field(default=None, ge=0)
     reason: str = Field(min_length=1, max_length=255)
     tag: str | None = Field(default=None, max_length=50)
     tags: list[str] = Field(default_factory=list)

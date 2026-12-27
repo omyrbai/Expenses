@@ -165,7 +165,22 @@ class Tag(Base):
 class Expense(Base):
     __tablename__ = "expenses"
     __table_args__ = (
-        CheckConstraint("((outcome IS NOT NULL AND outcome > 0 AND income IS NULL) OR (income IS NOT NULL AND income > 0 AND outcome IS NULL))", name="chk_expenses_amount"),
+        CheckConstraint(
+            """
+            (
+                outcome IS NOT NULL
+                AND outcome > 0
+                AND income IS NULL
+            )
+            OR
+            (
+                income IS NOT NULL
+                AND income >= 0
+                AND outcome IS NULL
+            )
+            """,
+            name="chk_expenses_amount",
+        ),
         CheckConstraint("quantity IS NULL OR quantity > 0", name="chk_expenses_quantity"),
         CheckConstraint("unit_price IS NULL OR unit_price > 0", name="chk_expenses_unit_price"),
         Index("idx_expenses_reason", "reason"),
