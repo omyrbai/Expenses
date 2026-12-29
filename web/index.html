@@ -1,250 +1,164 @@
-
 <!doctype html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Expenses</title>
-
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/style.css?v=10">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Expenses · Household</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
-
 <body>
-<main class="app">
+<main class="app-shell">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">E</div><div><div class="eyebrow">HOUSEHOLD FINANCE</div><h1>Expenses</h1></div></div>
+    <div class="profile"><span class="avatar" id="profile-avatar">?</span><span id="profile-name">Connecting…</span><span class="online-dot"></span></div>
+  </header>
 
-    <header>
-        <div>
-            <p class="eyebrow">HOUSEHOLD FINANCE</p>
-            <h1>Expenses</h1>
-        </div>
-        <span id="user-label">Connecting…</span>
-    </header>
+  <nav class="main-nav" aria-label="Main navigation">
+    <button class="nav-btn active" data-page="register"><span class="nav-icon">▤</span><span>Reestr</span></button>
+    <button class="nav-btn" data-page="add"><span class="nav-icon">＋</span><span>Add records</span></button>
+    <button class="nav-btn" data-page="stats"><span class="nav-icon">◫</span><span>Stats</span></button>
+    <button class="nav-btn" data-page="balances"><span class="nav-icon">▣</span><span>Balances</span></button>
+    <button class="nav-btn" data-page="categories"><span class="nav-icon">▦</span><span>Categories</span></button>
+    <button class="nav-btn" data-page="tags"><span class="nav-icon">◇</span><span>Tags</span></button>
+  </nav>
 
-    <section class="summary">
-        <article>Income<strong id="income-total">—</strong></article>
-        <article>Expenses<strong id="outcome-total">—</strong></article>
-        <article>Balance<strong id="net-total">—</strong></article>
+  <section id="page-register" class="page">
+    <div class="summary-strip">
+      <div class="mini-stat"><span>Income</span><strong class="positive" id="income-total">18 500 000</strong></div>
+      <div class="mini-stat"><span>Expenses</span><strong class="negative" id="expense-total">12 740 500</strong></div>
+      <div class="mini-stat balance-stat"><span>Balance</span><strong id="balance-total">5 759 500</strong></div>
+      <div class="summary-actions"><button class="btn btn-outline" id="open-filters">☷ <span>Filter</span><i id="filter-indicator"></i></button><button class="btn btn-quiet" id="clear-filters">Clear</button></div>
+    </div>
+
+    <div class="section-heading"><div><h2>Expense list</h2><span class="subtle" id="result-count">Showing 50 of 238 records</span></div><div class="selection-actions"><span id="selected-count">0 selected</span><button class="btn btn-outline" id="edit-selected" disabled>Edit</button><button class="btn btn-danger-outline" id="delete-selected" disabled>Delete</button></div></div>
+    <div class="table-wrap">
+      <div class="record-list" id="record-list"></div>
+      <div class="empty-state hidden" id="empty-state"><div class="empty-icon">⌕</div><strong>No records found</strong><span>Try changing or clearing your filters.</span></div>
+    </div>
+    <div class="pagination"><button id="prev-page" class="page-arrow" aria-label="Previous page">‹</button><div id="page-numbers" class="page-numbers"></div><button id="next-page" class="page-arrow" aria-label="Next page">›</button><span class="page-size">50 per page</span></div>
+  </section>
+
+  <section id="page-add" class="page hidden">
+    <div class="page-title"><div><h2>Add records</h2><p>Prepare several transactions and save them together.</p></div><span class="demo-note" id="connection-status">Connecting…</span></div>
+
+    <div class="add-register surface">
+      <label for="cash-register">Cash register for all records</label>
+      <select id="cash-register" class="text-input"><option value="">Loading cash registers…</option></select>
+    </div>
+
+    <section id="prepared-section" class="surface prepared-section hidden">
+      <div class="prepared-heading"><div><h3>Prepared records</h3><span class="subtle" id="prepared-count">0 records</span></div></div>
+      <div id="prepared-list"></div>
+      <div class="prepared-totals">
+        <div><span>Expenses</span><strong class="negative" id="prepared-outcome">0</strong></div>
+        <div><span>Income</span><strong class="positive" id="prepared-income">0</strong></div>
+      </div>
+      <div class="prepared-footer"><span id="batch-message" class="form-message"></span><button type="button" id="save-all" class="btn btn-primary">Save all records</button></div>
     </section>
 
-    <nav>
-        <button class="tab active" data-tab="records">Records</button>
-        <button class="tab" data-tab="add">Add records</button>
-        <button class="tab" data-tab="receipt">Receipt AI</button>
-    </nav>
-
-    <section id="records" class="panel">
-        <h2>
-            Recent records
-            <button id="refresh">Refresh</button>
-        </h2>
-        <div id="records-list">Loading…</div>
-    </section>
-
-    <section id="add" class="panel hidden">
-
-        <h2>Add records</h2>
-        <div class="batch-cash-register">
-            <label>
-                Cash register for all records
-                <select id="cash-register" required></select>
-            </label>
+    <section id="editor-section" class="surface add-editor">
+      <div class="editor-heading"><div><h3 id="editor-title">New record</h3><p>Enter an amount, description and optional details.</p></div></div>
+      <form id="expense-form">
+        <div class="type-selector" id="type-selector">
+          <input id="expense-amount" class="type-amount expense" type="text" inputmode="decimal" placeholder="Expense (UZS)" aria-label="Expense amount in UZS">
+          <input id="income-amount" class="type-amount income" type="text" inputmode="decimal" placeholder="Income (UZS)" aria-label="Income amount in UZS">
         </div>
-        <!-- Prepared records -->
-        <div id="prepared-section" class="prepared-section hidden">
-
-            <h3>Prepared records</h3>
-
-            <div id="prepared-list"></div>
-
-            <div class="prepared-total">
-                <div class="prepared-total-item expense-total">
-                    <strong id="prepared-outcome">0</strong>
-                </div>
-
-                <div class="prepared-total-item income-total">
-                    <strong id="prepared-income">0</strong>
-                </div>
-            </div>
-
-            <button
-                type="button"
-                id="save-all"
-                class="primary save-button">
-                Save all records
-            </button>
-
-            <p id="batch-message"></p>
-
+        <input type="hidden" id="kind">
+        <div class="unit-price-row">
+          <input id="unit-price" class="text-input" type="text" inputmode="decimal" placeholder="Unit price" aria-label="Unit price in UZS (optional)">
+          <input id="calculated-quantity" class="text-input calculated-quantity" type="text" inputmode="none" placeholder="Qty" aria-label="Calculated quantity" readonly>
+          <select id="unit" class="text-input" aria-label="Unit">
+            <option value="">Unit</option><option value="kg">kg</option><option value="g">g</option><option value="litr">L</option><option value="ml">ml</option><option value="shtuk">sht</option><option value="pachka">pachka</option><option value="korobka">quti</option><option value="metr">m</option><option value="cm">cm</option><option value="m2">m²</option><option value="m3">m³</option><option value="tonna">tn</option><option value="saat">saat</option><option value="kún">kún</option>
+          </select>
         </div>
-
-        <!-- Record editor -->
-        <div id="editor-section">
-
-            <h3 id="editor-title">New record</h3>
-
-            <form id="expense-form">
-
-
-            <div class="type-selector" id="type-selector">
-
-                <input
-                    id="expense-amount"
-                    class="type-amount expense"
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="Expense (UZS)"
-                    aria-label="Expense amount in UZS"
-                >
-
-                <input
-                    id="income-amount"
-                    class="type-amount income"
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="Income (UZS)"
-                    aria-label="Income amount in UZS"
-                >
-
-            </div>
-
-            <input type="hidden" id="kind">
-
-
-            <div class="unit-price-row">
-
-                <input
-                    id="unit-price"
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="Unit price"
-                    aria-label="Unit price in UZS (optional)"
-                >
-
-                <input
-                    id="calculated-quantity"
-                    type="text"
-                    inputmode="none"
-                    placeholder="Qty"
-                    aria-label="Calculated quantity"
-                    readonly
-                >
-
-                <select id="unit" aria-label="Automatically detected unit">
-                    <option value="">Unit</option>
-                    <option value="kg">kg</option>
-                    <option value="g">g</option>
-                    <option value="litr">L</option>
-                    <option value="ml">ml</option>
-                    <option value="shtuk">sht</option>
-                    <option value="pachka">pachka</option>
-                    <option value="korobka">quti</option>
-                    <option value="metr">m</option>
-                    <option value="cm">cm</option>
-                    <option value="m2">m²</option>
-                    <option value="m3">m³</option>
-                    <option value="tonna">tn</option>
-                    <option value="saat">saat</option>
-                    <option value="kún">kún</option>
-                </select>
-
-            </div>
-
-            <div class="description-input-row">
-                <input
-                    id="reason"
-                    type="text"
-                    maxlength="255"
-                    placeholder="Description — what was it?"
-                    aria-label="Description"
-                    required
-                >
-
-                <button
-                    type="button"
-                    id="ai-suggest-btn"
-                    class="ai-suggest-btn"
-                    title="Suggest category and unit with AI"
-                    aria-label="Suggest category and unit with AI"
-                >
-                    ✨ AI
-                </button>
-            </div>
-
-            <span id="category-ai-message" class="field-hint"></span>
-
-            <input type="hidden" id="date">
-
-            <select id="category" aria-label="Category (optional)">
-                <option value="">Category (optional)</option>
-            </select>
-
-            <input
-                id="tag"
-                type="text"
-                maxlength="255"
-                placeholder="Tags (optional): car1, home1..."
-                aria-label="Tags (optional)"
-            >
-
-            <span class="field-hint">
-                Separate multiple tags with commas.
-            </span>
-
-                <button
-                    type="submit"
-                    id="add-prepared"
-                    class="primary save-button">
-                    + Add another record
-                </button>
-
-                <button
-                    type="button"
-                    id="cancel-edit"
-                    class="hidden">
-                    Cancel editing
-                </button>
-
-            </form>
-
-            <p id="form-message"></p>
-
+        <div class="description-input-row">
+          <input id="reason" class="text-input" type="text" maxlength="255" placeholder="Description — what was it?" aria-label="Description" required>
+          <button type="button" id="ai-suggest-btn" class="ai-suggest-btn" title="Suggest category and unit">✦ AI</button>
         </div>
-
+        <span id="category-ai-message" class="field-hint"></span>
+        <div class="receipt-import-row"><label class="btn btn-outline" for="receipt-file">📷 Extract from receipt</label><input id="receipt-file" type="file" accept="image/*" class="hidden"><span id="receipt-message" class="field-hint"></span></div>
+        <label class="field-label">Category <span>(required)</span></label>
+        <div class="selected-category-wrap"><button type="button" id="choose-category" class="text-input category-picker-trigger">Choose category</button><button type="button" id="clear-category" class="category-clear-x hidden" aria-label="Clear selected category">×</button></div>
+        <span id="category-required-message" class="field-hint">Select a category before adding this record.</span>
+        <label class="field-label" for="tag">Tags <span>(optional)</span></label>
+        <input id="tag" class="text-input" type="text" maxlength="255" placeholder="Tags: car1, home1..." aria-label="Tags (optional)">
+        <span class="field-hint">Separate multiple tags with commas.</span>
+        <div class="add-form-footer">
+          <span id="form-message" class="form-message"></span>
+          <button type="button" id="cancel-edit" class="btn btn-quiet hidden">Cancel editing</button>
+          <button type="submit" id="add-prepared" class="btn btn-primary">＋ Add another record</button>
+        </div>
+      </form>
     </section>
+  </section>
 
-    <section id="receipt" class="panel hidden">
+  <section id="page-stats" class="page hidden">
+    <div class="page-title"><div><h2>Stats</h2><p>Household totals or a comparison between selected members.</p></div><select id="stats-period" class="compact-select"><option value="month">This month</option><option value="last-month">Last month</option><option value="year">This year</option><option value="all">All time</option></select></div>
+    <section class="surface stats-controls"><div class="stats-control-heading"><strong>People</strong><span class="subtle">Select one or several household members</span></div><div id="stats-users" class="stats-user-options"></div><div class="stats-selection-note" id="stats-selection-note">Whole household selected</div></section>
+    <div class="stats-grid"><article class="surface stat-card"><span>Total income</span><strong class="positive" id="stats-income">—</strong><small>Selected people and period</small></article><article class="surface stat-card"><span>Total expenses</span><strong class="negative" id="stats-expense">—</strong><small>Selected people and period</small></article><article class="surface stat-card"><span>Net balance</span><strong id="stats-balance">—</strong><small>Income minus expenses</small></article></div>
+    <div class="surface chart-card stats-comparison-card"><div class="card-heading"><h3 id="stats-breakdown-title">Household overview</h3><span class="subtle">Income · Expenses · Net</span></div><div id="stats-comparison" class="stats-comparison"></div></div>
+    <div class="surface chart-card"><div class="card-heading"><h3>Expenses by category</h3><span class="subtle">Selected people</span></div><div id="category-bars" class="bars"></div></div>
+  </section>
 
-        <h2>Extract receipt with AI</h2>
+  <section id="page-categories" class="page hidden">
+    <div class="section-heading"><div><h2>Categories</h2><span class="subtle">Browse and organize your category tree</span></div><button class="btn btn-primary" id="add-category">＋ Add category</button></div>
+    <div class="surface category-filters">
+      <div class="category-filter-type"><label for="category-type-filter">Type</label><select id="category-type-filter" class="text-input"><option value="">All categories</option><option value="outcome">Expenses</option><option value="income">Income</option></select></div>
+      <div class="category-search-wrap"><label for="category-search-input">Search categories</label><div class="category-search-control"><input id="category-search-input" class="text-input" placeholder="Type a name, e.g. uy, then press Enter"><button type="button" id="add-category-search" class="btn btn-outline">Add</button></div><div id="category-search-chips" class="search-chips"></div></div>
+      <button type="button" id="clear-category-filters" class="btn btn-quiet category-clear">Clear filters</button>
+    </div>
+    <div class="surface data-table category-tree-table"><div class="table-head category-tree-grid"><span>Category</span><span>Type</span><span>Records</span><span></span></div><div id="category-list"></div></div>
+  </section>
 
-        <p>
-            Upload an image. It is processed in memory and not stored by this app.
-        </p>
+  <section id="page-balances" class="page hidden">
+    <div class="section-heading"><div><h2>Cash-register balances</h2><span class="subtle">All-time income minus all-time expenses</span></div></div>
+    <div id="cash-register-balances" class="balance-register-grid"></div>
+  </section>
 
-        <input
-            id="receipt-file"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-        >
-
-        <button id="extract" class="primary">
-            Extract information
-        </button>
-
-        <pre id="receipt-result"></pre>
-
-        <p>
-            Review the extraction before creating financial records.
-            This version does not automatically save receipt items.
-        </p>
-
-    </section>
-
-    <p id="error" class="error"></p>
-
+  <section id="page-tags" class="page hidden">
+    <div class="section-heading"><div><h2>Tags</h2><span class="subtle">Tags are created automatically when added to a record</span></div></div>
+    <div class="surface data-table"><div class="table-head tag-grid"><span>Tag</span><span>Records</span><span>Usage</span><span></span></div><div id="tag-list"></div></div>
+  </section>
 </main>
 
-<script src="/app.js?v=10"></script>
+<div class="modal-backdrop hidden" id="filter-modal">
+  <section class="modal surface" role="dialog" aria-modal="true" aria-labelledby="filter-title">
+    <div class="modal-heading"><div><h2 id="filter-title">Filter records</h2><p>Combine fields to narrow the register.</p></div><button class="icon-btn" data-close="filter-modal">×</button></div>
+    <div class="filter-grid">
+      <div><label class="field-label" for="f-id">Record ID</label><input id="f-id" class="text-input" placeholder="e.g. 1024"></div>
+      <div><label class="field-label" for="f-kind">Type</label><select id="f-kind" class="text-input"><option value="">All types</option><option value="outcome">Expense</option><option value="income">Income</option></select></div>
+      <div><label class="field-label" for="f-from">Date from</label><input id="f-from" type="date" class="text-input"></div>
+      <div><label class="field-label" for="f-to">Date to</label><input id="f-to" type="date" class="text-input"></div>
+      <div><label class="field-label" for="f-time-from">Time from</label><input id="f-time-from" type="time" class="text-input"></div>
+      <div><label class="field-label" for="f-time-to">Time to</label><input id="f-time-to" type="time" class="text-input"></div>
+      <div><label class="field-label" for="f-amount-from">Amount from</label><input id="f-amount-from" type="number" class="text-input" placeholder="0"></div>
+      <div><label class="field-label" for="f-amount-to">Amount to</label><input id="f-amount-to" type="number" class="text-input" placeholder="No limit"></div>
+      <div class="span-2"><label class="field-label" for="f-description">Description contains</label><input id="f-description" class="text-input" placeholder="Search description"></div>
+      <div><label class="field-label" for="f-register">Cash register</label><select id="f-register" class="text-input"><option value="">All registers</option><option>Cash</option><option>Uzcard</option><option>Humo</option><option>Visa</option></select></div>
+      <div><label class="field-label" for="f-category">Category</label><select id="f-category" class="text-input"><option value="">All categories</option></select></div>
+      <div><label class="field-label" for="f-tag">Tag contains</label><input id="f-tag" class="text-input" placeholder="e.g. home"></div>
+      <div><label class="field-label" for="f-source">Source</label><select id="f-source" class="text-input"><option value="">All sources</option><option value="manual">Manual</option><option value="receipt">Receipt</option></select></div>
+      <div><label class="field-label" for="f-unit-price">Unit price min.</label><input id="f-unit-price" type="number" class="text-input" placeholder="Any"></div>
+      <div><label class="field-label" for="f-quantity">Quantity min.</label><input id="f-quantity" type="number" class="text-input" placeholder="Any"></div>
+      <div><label class="field-label" for="f-person">Person</label><select id="f-person" class="text-input"><option value="">All people</option><option>Zuleykha</option><option>Family member</option></select></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-quiet" id="reset-filter-form">Reset fields</button><div><button class="btn btn-quiet" data-close="filter-modal">Cancel</button><button class="btn btn-primary" id="apply-filters">Apply filters</button></div></div>
+  </section>
+</div>
 
+
+<div class="modal-backdrop hidden" id="category-picker-modal">
+  <section class="modal surface category-picker-modal" role="dialog" aria-modal="true" aria-labelledby="category-picker-title">
+    <div class="modal-heading"><div><h2 id="category-picker-title">Choose category</h2><p id="category-picker-subtitle">Only categories matching this transaction type are shown.</p></div><button class="icon-btn" data-close="category-picker-modal">×</button></div>
+    <input id="category-picker-search" class="text-input" placeholder="Search categories">
+    <div id="category-picker-list" class="category-picker-list"></div>
+    <div class="modal-footer"><button type="button" id="picker-create-category" class="btn btn-primary">＋ Create new category</button></div>
+  </section>
+</div>
+
+<div class="modal-backdrop hidden" id="confirm-modal"><section class="modal confirm-modal surface" role="dialog" aria-modal="true"><div class="confirm-symbol">!</div><h2>Delete selected records?</h2><p id="delete-message">This action cannot be undone.</p><div class="modal-footer"><button class="btn btn-quiet" data-close="confirm-modal">Cancel</button><button class="btn btn-danger" id="confirm-delete">Delete records</button></div></section></div>
+<div class="modal-backdrop hidden" id="simple-modal"><section class="modal confirm-modal surface"><div class="modal-heading"><h2 id="simple-title">Add item</h2><button class="icon-btn" data-close="simple-modal">×</button></div><label class="field-label" for="simple-name">Name</label><input id="simple-name" class="text-input"><label class="field-label" for="simple-type">Type</label><select id="simple-type" class="text-input"><option value="outcome">Expense</option><option value="income">Income</option></select><label class="field-label" for="simple-parent">Parent category <span>(optional)</span></label><select id="simple-parent" class="text-input"><option value="">Root category</option></select><div class="modal-footer"><button class="btn btn-quiet" data-close="simple-modal">Cancel</button><button class="btn btn-primary" id="simple-save">Save</button></div></section></div>
+<script src="app.js"></script>
 </body>
 </html>

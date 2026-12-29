@@ -92,6 +92,11 @@ class CashRegister(Base):
         default="UZS",
         nullable=False,
     )
+    owner_id: Mapped[int | None] = mapped_column(
+        BIGINT(unsigned=True),
+        ForeignKey("users.id", onupdate="CASCADE"),
+        nullable=True,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
 
@@ -185,7 +190,6 @@ class Expense(Base):
         CheckConstraint("unit_price IS NULL OR unit_price > 0", name="chk_expenses_unit_price"),
         Index("idx_expenses_reason", "reason"),
         Index("idx_expenses_date", "expense_date"),
-        Index("idx_expenses_tag", "tag"),
         Index("idx_expenses_category", "category_id"),
         Index("idx_expenses_cash_register", "cash_register_id"),
         Index("idx_expenses_created_by", "created_by"),
@@ -202,8 +206,6 @@ class Expense(Base):
     outcome: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
     income: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
-    # Kept temporarily for compatibility with the current frontend.
-    tag: Mapped[str | None] = mapped_column(String(50))
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     unit: Mapped[str | None] = mapped_column(String(30))
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
@@ -212,9 +214,10 @@ class Expense(Base):
         ForeignKey("cash_registers.id", ondelete="RESTRICT", onupdate="CASCADE"),
         nullable=False,
     )
-    category_id: Mapped[int | None] = mapped_column(
+    category_id: Mapped[int] = mapped_column(
         BIGINT(unsigned=True),
         ForeignKey("categories.id", ondelete="RESTRICT", onupdate="CASCADE"),
+        nullable=False,
     )
     created_by: Mapped[int] = mapped_column(
         BIGINT(unsigned=True),
@@ -227,5 +230,5 @@ class Expense(Base):
 
     creator: Mapped[User] = relationship(back_populates="expenses")
     cash_register: Mapped[CashRegister] = relationship()
-    category: Mapped[Category | None] = relationship()
+    category: Mapped[Category] = relationship()
     tags: Mapped[list[Tag]] = relationship(secondary=expense_tags, back_populates="expenses")

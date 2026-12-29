@@ -1,873 +1,629 @@
-const tg = window.Telegram?.WebApp;
+"use strict";
 
-tg?.ready();
-tg?.expand();
+const $ = (id) => document.getElementById(id);
+const PAGE_SIZE = 50;
+const API_BASE = "/api";
 
-const initData = tg?.initData || "";
-const $ = id => document.getElementById(id);
-
-console.log("Telegram WebApp diagnostic:", {
-    telegramAvailable: Boolean(window.Telegram),
-    webAppAvailable: Boolean(tg),
-    platform: tg?.platform || "unavailable",
-    version: tg?.version || "unavailable",
-    initDataLength: initData.length,
-    userAvailable: Boolean(tg?.initDataUnsafe?.user)
-});
-
-let cats = [];
+let me = null;
+let categories = [];
+let cashRegisters = [];
+let members = [];
+let tags = [];
+let records = [];
+let balances = [];
+let categoryCounts = new Map();
+let selected = new Set();
+let currentPage = 1;
+let totalLoaded = 0;
+let filters = {};
+let editingId = null;
+let editingOriginal = null;
+let selectedCategoryId = null;
+let selectedCategory = null;
+let selectedStatsPeople = new Set();
+let expandedCategories = new Set();
+let categorySearchTerms = [];
 let preparedRecords = [];
-let editingIndex = null;
+let editingPreparedIndex = null;
+let categoryPickerType = null;
+let categoryPickerTarget = "entry";
+let pendingDeleteIds = [];
 
-// AI category suggestion state
-let categoryWasManuallySelected = false;
-let unitWasManuallySelected = false;
-let categoryCheckKey = "";
-let pendingNewCategory = null;
-let categoryRequestId = 0;
+const money = (n) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Number(n || 0)).replace(/,/g, " ");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const amountOf = r => Number(r.income ?? r.outcome ?? 0);
+const kindOf = r => r.income !== null && r.income !== undefined ? "income" : "outcome";
+const dateISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const dateLabel = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"}) : "—";
+const tagsOf = r => (r.tags || []).map(t => typeof t === "string" ? t : t.name);
+const categoryName = id => categories.find(c => Number(c.id) === Number(id))?.name || "Unknown category";
+const registerName = id => cashRegisters.find(c => Number(c.id) === Number(id))?.name || "Unknown register";
 
-const headers = () => ({
-    "X-Telegram-Init-Data": initData
-});
+function telegramInitData() {
+  return window.Telegram?.WebApp?.initData || "";
+}
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("X-Telegram-Init-Data", telegramInitData());
+  if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const raw = await response.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
+  if (!response.ok) {
+    const detail = data?.detail || data?.message || `Request failed (${response.status})`;
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return data;
+}
+function showError(message, target = "form-message") {
+  const el = $(target);
+  if (el) el.textContent = message;
+  else alert(message);
+}
+function setBusy(button, busy, label) {
+  if (!button) return;
+  button.disabled = busy;
+  if (busy) { button.dataset.originalText = button.textContent; button.textContent = label || "Please wait…"; }
+  else if (button.dataset.originalText) { button.textContent = button.dataset.originalText; delete button.dataset.originalText; }
+}
+function navigate(page) {
+  document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
+  $(`page-${page}`).classList.remove("hidden");
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+  if (page === "register") loadRecords();
+  if (page === "stats") loadStats();
+  if (page === "balances") loadBalances();
+  if (page === "categories") renderCategories();
+  if (page === "tags") loadTags();
+}
+document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => navigate(b.dataset.page)));
 
-async function api(path, opts = {}) {
-    const r = await fetch(path, {
-        ...opts,
-        headers: {
-            ...headers(),
-            ...(opts.headers || {})
-        }
-    });
-
-    const d = await r.json().catch(() => ({}));
-
-    if (!r.ok) {
-        throw Error(d.detail || `HTTP ${r.status}`);
-    }
-
-    return d;
+function selectedPeriod() {
+  const now = new Date();
+  const v = $("stats-period").value;
+  if (v === "month") return { start_date: dateISO(new Date(now.getFullYear(), now.getMonth(), 1)), end_date: dateISO(now) };
+  if (v === "last-month") return { start_date: dateISO(new Date(now.getFullYear(), now.getMonth()-1, 1)), end_date: dateISO(new Date(now.getFullYear(), now.getMonth(), 0)) };
+  if (v === "year") return { start_date: `${now.getFullYear()}-01-01`, end_date: dateISO(now) };
+  return {};
+}
+function queryString(obj) {
+  const p = new URLSearchParams();
+  Object.entries(obj).forEach(([k,v]) => {
+    if (v === undefined || v === null || v === "") return;
+    if (Array.isArray(v)) v.forEach(x => p.append(k, x));
+    else p.set(k, v);
+  });
+  return p.toString();
 }
 
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-}[c]));
-
-const money = n => new Intl.NumberFormat().format(Number(n || 0));
-
-
-function parseAmount(value) {
-    let s = String(value).trim().replace(/[\s\u00A0\u202F]/g, "");
-
-    if (!s) return NaN;
-
-    // Comma means shorthand in thousands, e.g. 24,5 = 24500.
-    if (s.includes(",")) {
-        return Number(s.replace(",", ".")) * 1000;
-    }
-
-    // Dot means a normal decimal amount.
-    const amount = Number(s);
-
-    // Whole numbers below 1000 are shorthand in thousands.
-    // Example: 14 = 14000.
-    if (Number.isInteger(amount) && amount > 0 && amount < 1000) {
-        return amount * 1000;
-    }
-
-    return amount;
-}
-
-function formatAmount(value) {
-    return new Intl.NumberFormat("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-    }).format(value).replace(/,/g, " ");
-}
-
-function formatAmountOnBlur(input) {
-    if (!input.value.trim()) return;
-
-    const amount = parseAmount(input.value);
-
-    if (Number.isFinite(amount) && amount >= 0) {
-        input.value = formatAmount(amount);
-    }
-}
-
-function tab(id) {
-    document.querySelectorAll(".panel").forEach(x =>
-        x.classList.toggle("hidden", x.id !== id)
-    );
-
-    document.querySelectorAll(".tab").forEach(x =>
-        x.classList.toggle("active", x.dataset.tab === id)
-    );
-}
-
-document.querySelectorAll(".tab").forEach(b => {
-    b.onclick = () => tab(b.dataset.tab);
-});
-
-function updateCats(selectedId = null) {
-    const type = $("kind").value;
-
-    $("category").innerHTML =
-        '<option value="">No category</option>' +
-        cats
-            .filter(c => c.type === type)
-            .map(c =>
-                `<option value="${c.id}">${esc(c.name)}</option>`
-            )
-            .join("");
-
-    if (selectedId !== null) {
-        $("category").value = String(selectedId);
-    }
-}
-
-async function suggestCategoryAndUnit() {
-    const reason = $("reason").value.trim();
-    const type = $("kind").value;
-    const message = $("category-ai-message");
-    const button = $("ai-suggest-btn");
-
-    if (!reason || !type) {
-        message.textContent =
-            "Enter a description and select income or expense first.";
-        return;
-    }
-
-    const checkKey = `${type}:${reason}`;
-
-    if (categoryCheckKey === checkKey) return;
-
-    categoryCheckKey = checkKey;
-    pendingNewCategory = null;
-
-    const requestId = ++categoryRequestId;
-
-    button.disabled = true;
-    message.textContent = "Analyzing description...";
-
-    try {
-        const result = await api("/api/categories/suggest", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ reason, type })
-        });
-
-        if (
-            requestId !== categoryRequestId ||
-            $("reason").value.trim() !== reason ||
-            $("kind").value !== type
-        ) return;
-
-        const messages = [];
-
-        if (!categoryWasManuallySelected) {
-            if (result.status === "existing" && result.category_id) {
-                $("category").value = String(result.category_id);
-                messages.push(`Category: ${result.category_name}`);
-
-            } else if (result.status === "new" && result.category_name) {
-                pendingNewCategory = {
-                    name: result.category_name,
-                    type
-                };
-
-                $("category").value = "";
-                messages.push(`New category suggested: ${result.category_name}`);
-
-            } else {
-                $("category").value = "";
-                messages.push("Category could not be determined.");
-            }
-        }
-
-        if (
-            !unitWasManuallySelected &&
-            result.unit &&
-            Number(result.unit_confidence || 0) >= 0.7
-        ) {
-            $("unit").value = result.unit;
-            messages.push(`Unit: ${result.unit}`);
-        } else if (!unitWasManuallySelected) {
-            messages.push("Unit could not be determined.");
-        }
-
-        message.textContent = messages.join(" · ");
-        updateCalculatedQuantity();
-
-    } catch (error) {
-        if (requestId === categoryRequestId) {
-            message.textContent =
-                "Could not get suggestions. You can enter them manually.";
-        }
-
-        console.error("AI suggestion error:", error);
-
-    } finally {
-        if (requestId === categoryRequestId) {
-            button.disabled = false;
-        }
-    }
-}
-
-// AI category suggestion events
-
-$("reason").addEventListener("input", () => {
-    categoryCheckKey = "";
-    pendingNewCategory = null;
-    categoryRequestId++;
-
-    if (!categoryWasManuallySelected) {
-        $("category").value = "";
-    }
-
-    $("category-ai-message").textContent = "";
-});
-
-// AI suggestions happen only when the button is pressed.
-$("ai-suggest-btn").addEventListener(
-    "click",
-    suggestCategoryAndUnit
-);
-
-// Track manual unit selection.
-$("unit").addEventListener("change", () => {
-    unitWasManuallySelected = $("unit").value !== "";
-});
-
-$("category").addEventListener("change", () => {
-    categoryWasManuallySelected = $("category").value !== "";
-
-    pendingNewCategory = null;
-    $("category-ai-message").textContent = "";
-});
-
-async function refresh() {
-    const [me, s, regs, c] = await Promise.all([
-        api("/api/me"),
-        api("/api/summary"),
-        api("/api/cash-registers"),
-        api("/api/categories")
+async function initialize() {
+  const tg = window.Telegram?.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  if (!telegramInitData()) {
+    $("connection-status").textContent = "Open inside Telegram";
+    $("profile-name").textContent = "Telegram required";
+    showError("Open this Mini App from its Telegram bot. Authentication data is not available.", "connection-status");
+    return;
+  }
+  try {
+    const [user, regs, cats, people] = await Promise.all([
+      api("/me"), api("/cash-registers"), api("/categories"), api("/members")
     ]);
-
-    $("user-label").textContent = me.fullname;
-    $("income-total").textContent = money(s.income);
-    $("outcome-total").textContent = money(s.outcome);
-    $("net-total").textContent = money(s.net);
-
-    cats = c;
-
-    const currentRegister = $("cash-register").value;
-
-    $("cash-register").innerHTML = regs
-        .map(x =>
-            `<option value="${x.id}">${esc(x.name)} (${esc(x.currency_code)})</option>`
-        )
-        .join("");
-
-    if (regs.some(x => String(x.id) === currentRegister)) {
-        $("cash-register").value = currentRegister;
-    }
-
-    updateCats();
-
-    const rows = await api("/api/expenses");
-
-    $("records-list").innerHTML = rows.length
-        ? rows.map(x => {
-            const inc = x.income !== null;
-
-            return `
-                <div class="record">
-                    <div>
-                        <b>${esc(x.reason)}</b>
-                        <div class="meta">
-                            ${esc(x.expense_date)}
-                            ${x.tag ? " · #" + esc(x.tag) : ""}
-                        </div>
-
-                        ${x.unit_price ? `
-                            <div class="meta">
-                                Unit price: ${money(x.unit_price)}
-                                ${x.quantity !== null && x.quantity !== undefined
-                                    ? ` · Quantity: ${Number(x.quantity).toFixed(4)} ${esc(x.unit || "")}`
-                                    : ""}
-                            </div>
-                        ` : ""}
-                    </div>
-                    <b class="${inc ? "positive" : "negative"}">
-                        ${inc ? "+" : "−"}${money(inc ? x.income : x.outcome)}
-                    </b>
-                </div>
-            `;
-        }).join("")
-        : "No records yet.";
+    me = user; cashRegisters = regs; categories = cats; members = people;
+    $("profile-name").textContent = me.fullname || "Household member";
+    $("profile-avatar").textContent = (me.fullname || "?").trim().charAt(0).toUpperCase();
+    $("connection-status").textContent = "Connected";
+    $("cash-register").innerHTML = cashRegisters.map(r => `<option value="${r.id}">${esc(r.name)} · ${esc(r.currency_code)}</option>`).join("") || '<option value="">No active cash registers</option>';
+    $("f-register").innerHTML = '<option value="">All registers</option>' + cashRegisters.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+    $("f-category").innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    $("f-person").innerHTML = '<option value="">All people</option>' + members.map(m => `<option value="${m.id}">${esc(m.fullname)}</option>`).join("");
+    renderStatsPeople();
+    await Promise.all([loadRecords(), loadBalances(), loadTags(), loadCategoryCounts()]);
+    renderCategories();
+  } catch (err) {
+    $("connection-status").textContent = "Connection failed";
+    showError(err.message, "connection-status");
+  }
 }
 
-// Unit price and calculated quantity
-
-const unitPriceInput = $("unit-price");
-
-function updateCalculatedQuantity() {
-    const amountInput = $("kind").value === "income"
-        ? incomeInput
-        : expenseInput;
-
-    const amount = parseAmount(amountInput.value);
-    const unitPrice = parseAmount(unitPriceInput.value);
-
-    const quantityElement = $("calculated-quantity");
-
-    if (
-        !Number.isFinite(amount) ||
-        amount <= 0 ||
-        !Number.isFinite(unitPrice) ||
-        unitPrice <= 0
-    ) {
-        quantityElement.value = "";
-        return;
-    }
-
-    const quantity = amount / unitPrice;
-
-    quantityElement.value = quantity.toFixed(3);
+function recordCard(r) {
+  const kind = kindOf(r), amount = amountOf(r), id = Number(r.id);
+  const time = r.expense_time ? String(r.expense_time).slice(0,5) : "";
+  const tagText = tagsOf(r).map(t => `<span class="record-tag">#${esc(t)}</span>`).join("");
+  return `<div class="record-row ${selected.has(id)?"selected":""}" data-id="${id}">
+    <input class="record-check" type="checkbox" aria-label="Select record ${id}" data-select="${id}" ${selected.has(id)?"checked":""}>
+    <div class="record-main">
+      <div class="record-title-line"><strong>${esc(r.reason)}</strong><span class="record-source" title="${r.source==="receipt"?"Receipt":"Manual"}">${r.source==="receipt"?"🧾":"✍️"}</span></div>
+      <div class="record-meta"><span>#${id}</span><span>${dateLabel(r.expense_date)}${time?` · ${esc(time)}`:""}</span><span>${esc(r.cash_register_name)}</span><span>${esc(r.category_name || "Category unavailable")}</span><span>${esc(r.created_by_name || "Unknown user")}</span></div>
+      <div class="record-tags">${tagText}</div>
+      ${r.quantity != null ? `<div class="record-quantity">${esc(r.quantity)} ${esc(r.unit || "")}${r.unit_price != null ? ` · ${money(r.unit_price)} / unit` : ""}</div>` : ""}
+    </div>
+    <strong class="record-amount ${kind==="income"?"positive":"negative"}">${kind==="income"?"+":"−"}${money(amount)} ${esc(r.currency_code || "UZS")}</strong>
+  </div>`;
 }
+async function loadRecords() {
+  const params = { limit: 500, offset: 0 };
+  if (filters.kind) params.kind = filters.kind;
+  if (filters.from) params.start_date = filters.from;
+  if (filters.to) params.end_date = filters.to;
+  if (filters.description) params.search = filters.description;
+  if (filters.register) params.cash_register_id = filters.register;
+  if (filters.category) params.category_id = filters.category;
+  if (filters.person) params.created_by = filters.person;
+  if (filters.source) params.source = filters.source;
+  if (filters.tagId) params.tag_id = filters.tagId;
+  if (filters.amountFrom) params.min_amount = filters.amountFrom;
+  if (filters.amountTo) params.max_amount = filters.amountTo;
+  try {
+    const data = await api(`/expenses?${queryString(params)}`);
+    records = data.filter(r => {
+      const time = String(r.expense_time || "").slice(0,5);
+      const amount = amountOf(r);
+      if (filters.id && !String(r.id).includes(filters.id)) return false;
+      if (filters.timeFrom && time < filters.timeFrom) return false;
+      if (filters.timeTo && time > filters.timeTo) return false;
+      if (filters.unitPrice && !(Number(r.unit_price) >= Number(filters.unitPrice))) return false;
+      if (filters.quantity && !(Number(r.quantity) >= Number(filters.quantity))) return false;
+      if (filters.tag && !tagsOf(r).some(t => t.toLowerCase().includes(filters.tag.toLowerCase()))) return false;
+      return true;
+    });
+    totalLoaded = records.length;
+    selected.clear(); currentPage = 1; renderRecords();
+  } catch (err) { showError(err.message, "result-count"); }
+}
+function renderRecords() {
+  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE));
+  currentPage = Math.min(currentPage, pages);
+  const shown = records.slice((currentPage-1)*PAGE_SIZE, currentPage*PAGE_SIZE);
+  $("record-list").innerHTML = shown.map(recordCard).join("");
+  $("empty-state").classList.toggle("hidden", records.length > 0);
+  $("result-count").textContent = `Showing ${shown.length} of ${records.length} loaded records (up to 500)`;
+  $("selected-count").textContent = `${selected.size} selected`;
+  $("edit-selected").disabled = selected.size !== 1;
+  $("delete-selected").disabled === (selected.size === 0);
+  $("delete-selected").disabled = selected.size === 0;
+  $("prev-page").disabled = currentPage <= 1;
+  $("next-page").disabled = currentPage >= pages;
+  $("page-numbers").innerHTML = `<span>${currentPage} / ${pages}</span>`;
+  updateListSummary();
+}
+function updateListSummary() {
+  const income = records.reduce((s,r) => s + Number(r.income || 0), 0);
+  const outcome = records.reduce((s,r) => s + Number(r.outcome || 0), 0);
+  $("income-total").textContent = money(income);
+  $("expense-total").textContent = money(outcome);
+  $("balance-total").textContent = money(income-outcome);
+}
+$("record-list").addEventListener("change", e => {
+  const id = Number(e.target.dataset.select);
+  if (!id) return;
+  e.target.checked ? selected.add(id) : selected.delete(id);
+  renderRecords();
+});
+$("prev-page").onclick = () => { currentPage--; renderRecords(); };
+$("next-page").onclick = () => { currentPage++; renderRecords(); };
 
-unitPriceInput.addEventListener("input", updateCalculatedQuantity);
+function openModal(id) { $(id).classList.remove("hidden"); }
+function closeModal(id) { $(id).classList.add("hidden"); }
+document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+document.querySelectorAll(".modal-backdrop").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeModal(m.id); }));
 
-unitPriceInput.addEventListener("change", updateCalculatedQuantity);
+$("open-filters").onclick = () => openModal("filter-modal");
+$("clear-filters").onclick = async () => { filters = {}; clearFilterFields(); $("filter-indicator").textContent = ""; await loadRecords(); };
+function clearFilterFields() {
+  ["f-id","f-kind","f-from","f-to","f-time-from","f-time-to","f-amount-from","f-amount-to","f-description","f-register","f-category","f-tag","f-source","f-unit-price","f-quantity","f-person"].forEach(id => { if ($(id)) $(id).value = ""; });
+}
+$("reset-filter-form").onclick = clearFilterFields;
+$("apply-filters").onclick = async () => {
+  filters = {
+    id:$("f-id").value.trim(), kind:$("f-kind").value, from:$("f-from").value, to:$("f-to").value,
+    timeFrom:$("f-time-from").value, timeTo:$("f-time-to").value, amountFrom:$("f-amount-from").value,
+    amountTo:$("f-amount-to").value, description:$("f-description").value.trim(), register:$("f-register").value,
+    category:$("f-category").value, tag:$("f-tag").value.trim(), source:$("f-source").value,
+    unitPrice:$("f-unit-price").value, quantity:$("f-quantity").value, person:$("f-person").value
+  };
+  $("filter-indicator").textContent = Object.values(filters).some(Boolean) ? "•" : "";
+  closeModal("filter-modal"); await loadRecords();
+};
 
-unitPriceInput.addEventListener("blur", () => {
-    formatAmountOnBlur(unitPriceInput);
-    updateCalculatedQuantity();
+function parseAmount(v) {
+  const n = Number(String(v ?? "").replace(/\s/g,"").replace(/,/g,""));
+  return Number.isFinite(n) ? n : NaN;
+}
+function formatAmount(v) { return Number(v || 0).toLocaleString("en-US",{maximumFractionDigits:4}); }
+function activeKind() { return $("kind").value; }
+function activeAmount() { return parseAmount(activeKind()==="income" ? $("income-amount").value : $("expense-amount").value); }
+function setKind(kind) {
+  $("kind").value = kind;
+  $("expense-amount").classList.toggle("filled", kind === "outcome");
+  $("income-amount").classList.toggle("filled", kind === "income");
+  $("expense-amount").classList.toggle("active", kind === "outcome");
+  $("income-amount").classList.toggle("active", kind === "income");
+  if (selectedCategory && selectedCategory.type !== kind) clearSelectedCategory();
+  updateQuantity();
+}
+function attachAmountInput(id, kind) {
+  $(id).addEventListener("focus", () => setKind(kind));
+  $(id).addEventListener("input", () => { if ($(id).value.trim()) setKind(kind); updateQuantity(); });
+  $(id).addEventListener("blur", () => { const n = parseAmount($(id).value); if (Number.isFinite(n) && n > 0) $(id).value = formatAmount(n); });
+}
+attachAmountInput("expense-amount","outcome");
+attachAmountInput("income-amount","income");
+$("unit-price").addEventListener("input", updateQuantity);
+$("unit-price").addEventListener("blur", () => { const n=parseAmount($("unit-price").value); if(Number.isFinite(n)&&n>0)$("unit-price").value=formatAmount(n); });
+function updateQuantity() {
+  const amount = activeAmount(), price = parseAmount($("unit-price").value);
+  $("calculated-quantity").value = Number.isFinite(amount) && Number.isFinite(price) && amount > 0 && price > 0 ? (amount/price).toFixed(4).replace(/0+$/,"").replace(/\.$/,"") : "";
+}
+function clearSelectedCategory() {
+  selectedCategoryId = null; selectedCategory = null;
+  $("choose-category").textContent = "Choose category";
+  $("clear-category").classList.add("hidden");
+}
+function setSelectedCategory(cat) {
+  selectedCategoryId = Number(cat.id); selectedCategory = cat;
+  $("choose-category").textContent = `${cat.name} · ${cat.type==="income"?"Income":"Expense"}`;
+  $("clear-category").classList.remove("hidden");
+  $("category-required-message").textContent = "";
+}
+$("choose-category").onclick = () => {
+  const kind = activeKind();
+  if (!kind) { showError("Enter an income or expense amount first."); return; }
+  openCategoryPicker(kind, "entry");
+};
+$("clear-category").onclick = clearSelectedCategory;
+function categoryChildren(parentId) {
+  return categories.filter(c => (c.parent_category_id ?? null) === (parentId ?? null))
+    .sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:"base"}));
+}
+function openCategoryPicker(kind, target="entry") {
+  categoryPickerType = kind; categoryPickerTarget = target;
+  $("category-picker-title").textContent = `Choose ${kind==="income"?"income":"expense"} category`;
+  $("category-picker-search").value = "";
+  renderCategoryPicker();
+  openModal("category-picker-modal");
+}
+function renderCategoryPicker() {
+  const term = $("category-picker-search").value.trim().toLowerCase();
+  const matching = categories.filter(c => c.type === categoryPickerType && (!term || c.name.toLowerCase().includes(term)));
+  $("category-picker-list").innerHTML = matching.sort((a,b)=>a.name.localeCompare(b.name)).map(c =>
+    `<button type="button" class="category-picker-option" data-pick-category="${c.id}"><span>${esc(c.name)}</span><small>${c.parent_category_id ? "Subcategory" : "Main category"}</small></button>`
+  ).join("") || '<div class="category-empty">No matching categories. You can create one.</div>';
+}
+$("category-picker-search").addEventListener("input", renderCategoryPicker);
+$("category-picker-list").addEventListener("click", e => {
+  const b = e.target.closest("[data-pick-category]"); if (!b) return;
+  const cat = categories.find(c => Number(c.id) === Number(b.dataset.pickCategory));
+  if (categoryPickerTarget === "entry") setSelectedCategory(cat);
+  closeModal("category-picker-modal");
+});
+$("picker-create-category").onclick = () => {
+  $("simple-title").textContent = "Create category";
+  $("simple-name").value = $("category-picker-search").value.trim();
+  $("simple-type").value = categoryPickerType;
+  $("simple-type").disabled = true;
+  $("simple-parent").innerHTML = '<option value="">Root category</option>' + categories.filter(c=>c.type===categoryPickerType).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $("simple-parent").value = "";
+  closeModal("category-picker-modal");
+  openModal("simple-modal");
+  $("simple-mode-hint")?.remove();
+};
+$("simple-parent").addEventListener("change", () => {
+  const parent = categories.find(c => Number(c.id) === Number($("simple-parent").value));
+  if (parent) { $("simple-type").value = parent.type; $("simple-type").disabled = true; }
+  else $("simple-type").disabled = categoryPickerTarget === "entry";
 });
 
-$("unit").addEventListener("change", updateCalculatedQuantity);
-
-// Amount fields
-
-const expenseInput = $("expense-amount");
-const incomeInput = $("income-amount");
-
-function resetAmountFields() {
-    expenseInput.value = "";
-    incomeInput.value = "";
-
-    expenseInput.classList.remove("filled", "collapsed");
-    incomeInput.classList.remove("filled", "collapsed");
-
-    $("type-selector").classList.remove(
-        "active-expense",
-        "active-income"
-    );
-
-    $("kind").value = "";
-    updateCats();
-
-    $("form-message").textContent = "";
+let simpleMode = "category";
+$("add-category").onclick = () => {
+  simpleMode = "category"; categoryPickerTarget = "manage"; categoryPickerType = $("category-type-filter").value || "outcome";
+  $("simple-title").textContent = "Add category"; $("simple-name").value = ""; $("simple-type").disabled = false;
+  $("simple-type").value = categoryPickerType;
+  $("simple-parent").innerHTML = '<option value="">Root category</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  openModal("simple-modal");
+};
+$("simple-save").onclick = async () => {
+  const name = $("simple-name").value.trim();
+  if (!name) { showError("Enter a category name.", "simple-title"); return; }
+  const parentId = $("simple-parent").value ? Number($("simple-parent").value) : null;
+  const type = parentId ? categories.find(c=>Number(c.id)===parentId)?.type : $("simple-type").value;
+  const button = $("simple-save"); setBusy(button,true,"Saving…");
+  try {
+    const cat = await api("/categories", {method:"POST",body:JSON.stringify({name,type,parent_category_id:parentId})});
+    categories.push(cat); categories.sort((a,b)=>a.name.localeCompare(b.name));
+    await loadCategoryCounts();
+    refreshCategorySelects(); renderCategories();
+    if (categoryPickerTarget === "entry") setSelectedCategory(cat);
+    closeModal("simple-modal");
+  } catch (err) { alert(err.message); }
+  finally { setBusy(button,false); }
+};
+function refreshCategorySelects() {
+  $("f-category").innerHTML = '<option value="">All categories</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
 }
-
-function activateAmount(kind) {
-    const previousKind = $("kind").value;
-    const active = kind === "outcome" ? expenseInput : incomeInput;
-    const other = kind === "outcome" ? incomeInput : expenseInput;
-
-    $("type-selector").classList.toggle(
-        "active-expense",
-        kind === "outcome"
-    );
-    $("type-selector").classList.toggle(
-        "active-income",
-        kind === "income"
-    );
-
-    // Hide the inactive field, but preserve its value.
-    other.classList.add("collapsed");
-
-    // Show and expand the active field.
-    active.classList.remove("collapsed");
-
-    $("kind").value = kind;
-    updateCats();
-
-    if (previousKind && previousKind !== kind) {
-        categoryWasManuallySelected = false;
-        categoryCheckKey = "";
-        pendingNewCategory = null;
-        categoryRequestId++;
-
-        $("category-ai-message").textContent = "";
-    }
-}
-
-function updateAmountAppearance(input, kind) {
-    if (input.value.trim() !== "") {
-        activateAmount(kind);
-        input.classList.add("filled");
+$("ai-suggest-btn").onclick = async () => {
+  const reason = $("reason").value.trim(), kind = activeKind();
+  if (!reason || !kind) { showError("Enter a description and amount first.", "category-ai-message"); return; }
+  const btn = $("ai-suggest-btn"); setBusy(btn,true,"Thinking…");
+  try {
+    const result = await api("/categories/suggest", {method:"POST",body:JSON.stringify({reason,type:kind})});
+    if (result.category_id) {
+      const cat = categories.find(c=>Number(c.id)===Number(result.category_id));
+      if (cat) setSelectedCategory(cat);
     } else {
-        input.classList.remove("filled");
+      clearSelectedCategory();
+      $("category-ai-message").textContent = result.category_name
+        ? `AI suggests "${result.category_name}". Create or choose a category.`
+        : "No reliable category found. Please choose or create one.";
     }
+    if (result.unit && !$("unit").value) $("unit").value = result.unit;
+    $("category-ai-message").textContent = `${result.category_source==="history"?"History":"AI"}: ${result.reason || "Suggestion completed."}${result.unit?` · Unit: ${result.unit}`:""}`;
+  } catch (err) { $("category-ai-message").textContent = err.message; }
+  finally { setBusy(btn,false); }
+};
+
+function parseTags(text) {
+  return [...new Set(String(text||"").split(/[,;]+/).map(x=>x.trim()).filter(Boolean).map(x=>x.slice(0,50)))];
 }
-
-expenseInput.addEventListener("focus", () => {
-    activateAmount("outcome");
-});
-
-incomeInput.addEventListener("focus", () => {
-    activateAmount("income");
-});
-
-expenseInput.addEventListener("input", () => {
-    updateAmountAppearance(expenseInput, "outcome");
-    updateCalculatedQuantity();
-});
-
-incomeInput.addEventListener("input", () => {
-    updateAmountAppearance(incomeInput, "income");
-    updateCalculatedQuantity();
-});
-
-expenseInput.addEventListener("blur", () => {
-    if (expenseInput.value.trim() === "") {
-        resetAmountFields();
-        updateCalculatedQuantity();
-        return;
-    }
-
-    formatAmountOnBlur(expenseInput);
-    updateCalculatedQuantity();
-});
-
-incomeInput.addEventListener("blur", () => {
-    if (incomeInput.value.trim() === "") {
-        resetAmountFields();
-        updateCalculatedQuantity();
-        return;
-    }
-
-    formatAmountOnBlur(incomeInput);
-    updateCalculatedQuantity();
-});
-// Date
-
-function todayLocal() {
-    const d = new Date();
-    const offset = d.getTimezoneOffset() * 60000;
-    return new Date(d.getTime() - offset).toISOString().slice(0, 10);
-}
-
-$("date").value = todayLocal();
-
-// Reset editor
-
 function resetEditor() {
-    $("expense-form").reset();
-
-    resetAmountFields();
-    categoryWasManuallySelected = false;
-    unitWasManuallySelected = false;
-    categoryCheckKey = "";
-    pendingNewCategory = null;
-    categoryRequestId++;
-
-    $("category-ai-message").textContent = "";
-
-    $("date").value = todayLocal();
-
-    $("editor-title").textContent = "New record";
-    $("add-prepared").textContent = "+ Add another record";
-
-    $("cancel-edit").classList.add("hidden");
-
-    $("form-message").textContent = "";
-    // Reset calculated quantity display
-    $("calculated-quantity").value = "";
-    editingIndex = null;
+  editingId = null; editingOriginal = null; selectedCategoryId = null; selectedCategory = null;
+  $("expense-form").reset(); $("kind").value = "";
+  $("editor-title").textContent = "New record";
+  $("add-prepared").textContent = "＋ Add another record";
+  $("cancel-edit").classList.add("hidden");
+  $("category-ai-message").textContent = "";
+  $("receipt-message").textContent = "";
+  $("calculated-quantity").value = "";
+  clearSelectedCategory();
 }
+function expensePayload() {
+  const kind = activeKind(), amount = activeAmount(), reason = $("reason").value.trim();
+  if (!kind || !Number.isFinite(amount) || amount < 0 || (kind==="outcome" && amount<=0)) throw new Error("Enter a valid income or expense amount.");
+  if (!reason) throw new Error("Enter a description.");
+  if (!selectedCategoryId) throw new Error("Select a category before continuing.");
+  const cashId = Number($("cash-register").value);
+  if (!cashId) throw new Error("Select a cash register.");
+  const priceText = $("unit-price").value.trim(), price = priceText ? parseAmount(priceText) : null;
+  if (priceText && (!Number.isFinite(price) || price <= 0)) throw new Error("Unit price must be greater than zero.");
+  const full = {
+    income: kind==="income" ? amount : null,
+    outcome: kind==="outcome" ? amount : null,
+    reason,
+    tags: parseTags($("tag").value),
+    unit: $("unit").value || null,
+    unit_price: price,
+    cash_register_id: cashId,
+    category_id: selectedCategoryId,
+    source: $("receipt-file").dataset.receiptSource || "manual"
+  };
+  if (!editingId) return full;
 
-// Render prepared records
-
-function renderPrepared() {
-    const section = $("prepared-section");
-
-    section.classList.toggle("hidden", preparedRecords.length === 0);
-
-    $("cash-register").disabled = preparedRecords.length > 0;
-
-    if (preparedRecords.length === 0) {
-        $("prepared-list").innerHTML = "";
-        $("prepared-outcome").textContent = "0";
-        $("prepared-income").textContent = "0";
-        return;
-    }
-
-    const totalOutcome = preparedRecords.reduce(
-        (sum, x) => sum + Number(x.outcome || 0), 0
-    );
-
-    const totalIncome = preparedRecords.reduce(
-        (sum, x) => sum + Number(x.income || 0), 0
-    );
-
-    $("prepared-outcome").textContent = money(totalOutcome);
-    $("prepared-income").textContent = money(totalIncome);
-
-    $("prepared-list").innerHTML = preparedRecords.map((x, index) => {
-        const isIncome = x.income !== null;
-        const amount = isIncome ? x.income : x.outcome;
-        const calculatedQuantity = x.unit_price
-            ? amount / x.unit_price
-            : null;
-        const category = cats.find(
-            c => c.id === x.category_id
-        );
-
-        return `
-            <div class="record prepared-record">
-                <div class="prepared-info">
-                    <b>${esc(x.reason)}</b>
-
-                    <div class="meta">
-                        ${isIncome ? "Income" : "Expense"}
-                        · ${esc(category?.name || "No category")}
-                    </div>
-
-                    ${x.tags.length ? `
-                        <div class="meta">
-                            ${x.tags.map(t => "#" + esc(t)).join(" ")}
-                        </div>
-                    ` : ""}
-                    ${x.unit_price ? `
-                        <div class="meta prepared-unit-meta">
-                            <span title="Unit price">
-                                💵 ${money(x.unit_price)}
-                            </span>
-
-                            ${calculatedQuantity !== null ? `
-                                <span title="Quantity">
-                                    📦 ${calculatedQuantity.toFixed(4)} ${esc(x.unit || "")}
-                                </span>
-                            ` : ""}
-                        </div>
-                    ` : ""}
-                </div>
-
-                <b class="${isIncome ? "positive" : "negative"}">
-                    ${isIncome ? "+" : "−"}${money(amount)}
-                </b>
-
-                <div class="prepared-actions">
-                    <button
-                        type="button"
-                        data-action="edit"
-                        data-index="${index}"
-                        aria-label="Edit record"
-                        title="Edit">
-                        ✎
-                    </button>
-
-                    <button
-                        type="button"
-                        data-action="delete"
-                        data-index="${index}"
-                        aria-label="Delete record"
-                        title="Delete">
-                        ×
-                    </button>
-                </div>
-            </div>
-        `;
-    }).join("");
+  // Send only changed fields so unchanged inactive categories remain valid,
+  // omitted tags stay untouched, and the backend can distinguish null from omission.
+  const patch = {};
+  const original = editingOriginal || {};
+  for (const key of ["income", "outcome", "reason", "unit", "unit_price", "cash_register_id", "source"]) {
+    const oldValue = original[key] ?? null;
+    const newValue = full[key] ?? null;
+    if (String(oldValue) !== String(newValue)) patch[key] = full[key];
+  }
+  if (Number(original.category_id) !== Number(full.category_id)) patch.category_id = full.category_id;
+  if ("unit_price" in patch && full.unit_price === null) patch.quantity = null;
+  const oldTags = (original.tags || []).slice().sort().join("\u0000");
+  const newTags = full.tags.slice().sort().join("\u0000");
+  if (oldTags !== newTags) patch.tags = full.tags;
+  return patch;
 }
-
-// Add, edit and delete prepared records
-
-$("expense-form").onsubmit = e => {
-    e.preventDefault();
-
-    $("form-message").textContent = "";
-
-    const kind = $("kind").value;
-
-    const activeInput = kind === "outcome"
-        ? expenseInput
-        : kind === "income"
-            ? incomeInput
-            : null;
-
-    if (!activeInput || !activeInput.value.trim()) {
-        $("form-message").textContent =
-            "Enter an expense or income amount.";
-        return;
-    }
-
-    const amount = parseAmount(activeInput.value);
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-        $("form-message").textContent =
-            "Please enter a valid amount greater than zero.";
-        return;
-    }
-
-    const reason = $("reason").value.trim();
-
-    if (!reason) {
-        $("form-message").textContent =
-            "Enter a description.";
-        return;
-    }
-
-    const cashRegisterId = Number($("cash-register").value);
-
-    if (!cashRegisterId) {
-        $("form-message").textContent =
-            "Select a cash register.";
-        return;
-    }
-
-    const tags = $("tag").value
-        .split(",")
-        .map(tag => tag.trim())
-        .filter(Boolean);
-    const unitPriceText = $("unit-price").value.trim();
-
-    const unitPrice = unitPriceText
-        ? parseAmount(unitPriceText)
-        : null;
-
-    if (unitPriceText && (!Number.isFinite(unitPrice) || unitPrice <= 0)) {
-        $("form-message").textContent =
-            "Please enter a valid unit price greater than zero.";
-        return;
-    }
-
-    const unit = $("unit").value || null;
-    const record = {
-        expense_date: $("date").value,
-        reason,
-        cash_register_id: cashRegisterId,
-        category_id: $("category").value
-            ? Number($("category").value)
-            : null,
-        pending_category_name: pendingNewCategory?.name ?? null,
-        pending_category_type: pendingNewCategory?.type ?? null,
-        tags,
-        unit_price: unitPrice,
-        unit: unit,
-        source: "manual",
-        outcome: kind === "outcome" ? amount : null,
-        income: kind === "income" ? amount : null
-    };
-
-    if (editingIndex !== null) {
-        preparedRecords[editingIndex] = record;
-    } else {
-        preparedRecords.push(record);
-    }
-
-    resetEditor();
-
-    $("batch-message").textContent = "";
-
-    renderPrepared();
-};
-
-// Prepared record actions
-
-$("prepared-list").addEventListener("click", e => {
-    const button = e.target.closest("button[data-action]");
-
-    if (!button) return;
-
-    const index = Number(button.dataset.index);
-    const action = button.dataset.action;
-
-    if (!Number.isInteger(index) || !preparedRecords[index]) {
-        return;
-    }
-
-    if (action === "delete") {
-        preparedRecords.splice(index, 1);
-
-        if (editingIndex === index) {
-            resetEditor();
-        } else if (editingIndex !== null && editingIndex > index) {
-            editingIndex--;
-        }
-
-        renderPrepared();
-        return;
-    }
-
-    if (action === "edit") {
-        const record = preparedRecords[index];
-
-        editingIndex = index;
-
-        $("editor-title").textContent = "Edit prepared record";
-        $("add-prepared").textContent = "Update prepared record";
-        $("cancel-edit").classList.remove("hidden");
-
-        $("reason").value = record.reason;
-        $("date").value = record.expense_date;
-        $("tag").value = record.tags.join(", ");
-        $("unit-price").value = record.unit_price ?? "";
-        $("unit").value = record.unit ?? "";
-
-        formatAmountOnBlur(unitPriceInput);
-        if (record.outcome !== null) {
-            expenseInput.value = formatAmount(record.outcome);
-            activateAmount("outcome");
-            expenseInput.classList.add("filled");
-        } else {
-            incomeInput.value = formatAmount(record.income);
-            activateAmount("income");
-            incomeInput.classList.add("filled");
-        }
-        updateCalculatedQuantity();
-
-        updateCats(record.category_id);
-
-        categoryWasManuallySelected = Boolean(record.category_id);
-        unitWasManuallySelected = Boolean(record.unit);
-        categoryCheckKey = "";
-        pendingNewCategory = record.pending_category_name
-            ? {
-                name: record.pending_category_name,
-                type: record.pending_category_type
-            }
-            : null;
-
-        categoryRequestId++;
-        $("category-ai-message").textContent = "";
-
-        if (pendingNewCategory) {
-            $("category-ai-message").textContent =
-                `AI suggests a new category: ${pendingNewCategory.name}. It will be created when you save the record.`;
-        }
-
-
-        $("form-message").textContent = "";
-
-        $("editor-section").scrollIntoView({
-            behavior: "smooth",
-            block: "start"
-        });
-    }
+$("expense-form").addEventListener("submit", e => {
+  e.preventDefault();
+  try {
+    const payload = expensePayload();
+    if (editingId) updateRecord(payload);
+    else if (editingPreparedIndex !== null) {
+      preparedRecords[editingPreparedIndex] = payload;
+      editingPreparedIndex = null; renderPrepared(); resetEditor();
+    } else { preparedRecords.push(payload); renderPrepared(); resetEditor(); }
+  } catch (err) { showError(err.message); }
 });
-
-// Cancel editing
-
-$("cancel-edit").onclick = () => {
-    resetEditor();
-};
-
-// Save all prepared records
-
+function renderPrepared() {
+  $("prepared-section").classList.toggle("hidden", preparedRecords.length===0);
+  $("prepared-count").textContent = `${preparedRecords.length} record${preparedRecords.length===1?"":"s"}`;
+  const income = preparedRecords.reduce((s,r)=>s+Number(r.income||0),0);
+  const outcome = preparedRecords.reduce((s,r)=>s+Number(r.outcome||0),0);
+  $("prepared-income").textContent = money(income); $("prepared-outcome").textContent = money(outcome);
+  $("prepared-list").innerHTML = preparedRecords.map((r,i)=>`<div class="prepared-row"><div><strong>${esc(r.reason)}</strong><small>${esc(categoryName(r.category_id))} · ${esc(registerName(r.cash_register_id))}</small></div><strong class="${r.income!==null?"positive":"negative"}">${money(r.income??r.outcome)}</strong><button type="button" data-prepared-edit="${i}" class="icon-btn">✎</button><button type="button" data-prepared-remove="${i}" class="icon-btn">×</button></div>`).join("");
+}
+$("prepared-list").addEventListener("click", e => {
+  const edit=e.target.closest("[data-prepared-edit]"), del=e.target.closest("[data-prepared-remove]");
+  if(del){preparedRecords.splice(Number(del.dataset.preparedRemove),1);renderPrepared();}
+  if(edit){const i=Number(edit.dataset.preparedEdit),r=preparedRecords[i];editingPreparedIndex=i;fillEditor(r);$("editor-title").textContent="Edit prepared record";$("add-prepared").textContent="Update prepared record";$("cancel-edit").classList.remove("hidden");}
+});
+function fillEditor(r) {
+  $("expense-amount").value=r.outcome!=null?formatAmount(r.outcome):""; $("income-amount").value=r.income!=null?formatAmount(r.income):"";
+  setKind(r.income!=null?"income":"outcome");
+  $("reason").value=r.reason; $("tag").value=(r.tags||[]).join(", ");
+  $("cash-register").value=String(r.cash_register_id);
+  $("unit-price").value=r.unit_price!=null?formatAmount(r.unit_price):"";
+  $("unit").value=r.unit||"";
+  if (r.source === "receipt") $("receipt-file").dataset.receiptSource = "receipt";
+  else delete $("receipt-file").dataset.receiptSource;
+  const cat=categories.find(c=>Number(c.id)===Number(r.category_id)) || (r.category_id ? {id:r.category_id,name:r.category_name||"Existing category",type:r.category_type|| (r.income!=null?"income":"outcome")} : null);
+  if(cat)setSelectedCategory(cat);
+  updateQuantity();
+}
+$("cancel-edit").onclick = () => { if(editingPreparedIndex!==null){editingPreparedIndex=null;resetEditor();} else resetEditor(); };
 $("save-all").onclick = async () => {
-    if (preparedRecords.length === 0) {
-        return;
-    }
-
-    if (editingIndex !== null) {
-        $("batch-message").textContent =
-            "Please finish or cancel editing before saving.";
-        return;
-    }
-
-    const button = $("save-all");
-
-    button.disabled = true;
-    button.textContent = "Saving...";
-
-    $("batch-message").textContent = "";
-
-    try {
-        await api("/api/expenses/batch", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(preparedRecords)
-        });
-
-        preparedRecords = [];
-
-        resetEditor();
-        renderPrepared();
-
-        $("batch-message").textContent =
-            "All records saved successfully.";
-
-        await refresh();
-
-        tab("records");
-
-    } catch (err) {
-        $("batch-message").textContent =
-            "Could not save records: " + err.message;
-    } finally {
-        button.disabled = false;
-        button.textContent = "Save all records";
-    }
+  if(!preparedRecords.length || editingPreparedIndex!==null)return;
+  const btn=$("save-all");setBusy(btn,true,"Saving…");
+  try {
+    await api("/expenses/batch",{method:"POST",body:JSON.stringify(preparedRecords)});
+    preparedRecords=[];renderPrepared();resetEditor();$("batch-message").textContent="Records saved successfully.";
+    await Promise.all([loadRecords(),loadBalances(),loadTags(),loadCategoryCounts()]);
+    navigate("register");
+  } catch(err) { $("batch-message").textContent=err.message; }
+  finally {setBusy(btn,false);}
+};
+async function updateRecord(payload) {
+  const btn=$("add-prepared");setBusy(btn,true,"Updating…");
+  try {
+    await api(`/expenses/${editingId}`,{method:"PUT",body:JSON.stringify(payload)});
+    resetEditor();await Promise.all([loadRecords(),loadBalances(),loadTags(),loadCategoryCounts()]);navigate("register");
+  } catch(err) {showError(err.message);}
+  finally {setBusy(btn,false);}
+}
+$("edit-selected").onclick = () => {
+  if(selected.size!==1)return;
+  const r=records.find(x=>Number(x.id)===[...selected][0]); if(!r)return;
+  editingId=Number(r.id);
+  editingOriginal = {
+    income:r.income, outcome:r.outcome, reason:r.reason, tags:tagsOf(r),
+    cash_register_id:r.cash_register_id, unit_price:r.unit_price, unit:r.unit,
+    category_id:r.category_id, category_name:r.category_name, category_type:r.category_type, source:r.source
+  };
+  fillEditor(editingOriginal);
+  $("editor-title").textContent=`Edit record #${r.id}`;
+  $("add-prepared").textContent="Save changes";$("cancel-edit").classList.remove("hidden");
+  navigate("add");
+};
+$("delete-selected").onclick = () => {
+  pendingDeleteIds=[...selected];$("delete-message").textContent=`Delete ${pendingDeleteIds.length} selected record(s)? This cannot be undone.`;openModal("confirm-modal");
+};
+$("confirm-delete").onclick = async () => {
+  const btn=$("confirm-delete");setBusy(btn,true,"Deleting…");
+  try {
+    for(const id of pendingDeleteIds) await api(`/expenses/${id}`,{method:"DELETE"});
+    closeModal("confirm-modal");selected.clear();
+    await Promise.all([loadRecords(),loadBalances(),loadTags(),loadCategoryCounts()]);
+  } catch(err){alert(err.message);}
+  finally{setBusy(btn,false);}
 };
 
-// Refresh records
+async function loadCategoryCounts() {
+  try {
+    const rows=await api("/summary/by-category");
+    categoryCounts=new Map(rows.map(r=>[Number(r.category_id),Number(r.record_count)]));
+  } catch { categoryCounts=new Map(); }
+}
+function categoryMatches(c) {
+  const type=$("category-type-filter").value;
+  if(type&&c.type!==type)return false;
+  if(!categorySearchTerms.length)return true;
+  const name=c.name.toLowerCase();
+  return categorySearchTerms.every(t=>name.includes(t.toLowerCase()));
+}
+function branchHasMatch(id) {
+  return categoryChildren(id).some(c=>categoryMatches(c)||branchHasMatch(c.id));
+}
+function renderCategoryBranch(parentId=null,depth=0) {
+  return categoryChildren(parentId).map(c=>{
+    const children=categoryChildren(c.id),has=children.length>0,match=categoryMatches(c)||branchHasMatch(c.id);
+    if(!match)return "";
+    const expanded=expandedCategories.has(Number(c.id));
+    return `<div class="category-tree-row category-tree-grid" data-category-row="${c.id}">
+      <div class="category-tree-name" style="--tree-depth:${depth}">
+        ${has?`<button type="button" class="tree-toggle" data-toggle-category="${c.id}">${expanded?"−":"＋"}</button>`:'<span class="tree-spacer"></span>'}
+        <strong>${esc(c.name)}</strong>
+      </div><span><span class="type-pill">${c.type==="income"?"Income":"Expense"}</span></span><span>${categoryCounts.get(Number(c.id))||0}</span><span></span>
+    </div>${has&&expanded?renderCategoryBranch(c.id,depth+1):""}`;
+  }).join("");
+}
+function renderCategorySearchChips() {
+  $("category-search-chips").innerHTML=categorySearchTerms.map((t,i)=>`<span class="search-chip">${esc(t)}<button type="button" data-remove-search="${i}">×</button></span>`).join("");
+}
+function renderCategories() {
+  renderCategorySearchChips();
+  if(categorySearchTerms.length)categories.forEach(c=>{if(branchHasMatch(c.id))expandedCategories.add(Number(c.id));});
+  $("category-list").innerHTML=renderCategoryBranch()||'<div class="category-empty">No categories match these filters.</div>';
+}
+$("category-list").addEventListener("click",e=>{
+  const b=e.target.closest("[data-toggle-category]");if(!b)return;
+  const id=Number(b.dataset.toggleCategory);expandedCategories.has(id)?expandedCategories.delete(id):expandedCategories.add(id);renderCategories();
+});
+$("category-type-filter").addEventListener("change",renderCategories);
+function addCategorySearchTerm() {
+  const v=$("category-search-input").value.trim();if(!v)return;
+  v.split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(t=>{if(!categorySearchTerms.some(x=>x.toLowerCase()===t.toLowerCase()))categorySearchTerms.push(t);});
+  $("category-search-input").value="";renderCategories();
+}
+$("add-category-search").onclick=addCategorySearchTerm;
+$("category-search-input").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addCategorySearchTerm();}});
+$("category-search-chips").addEventListener("click",e=>{const b=e.target.closest("[data-remove-search]");if(!b)return;categorySearchTerms.splice(Number(b.dataset.removeSearch),1);renderCategories();});
+$("clear-category-filters").onclick=()=>{$("category-type-filter").value="";$("category-search-input").value="";categorySearchTerms=[];renderCategories();};
 
-$("refresh").onclick = () =>
-    refresh().catch(e => $("error").textContent = e.message);
+async function loadBalances() {
+  try {
+    balances=await api("/cash-registers/balances");
+    $("cash-register-balances").innerHTML=balances.map(r=>{
+      const total=Number(r.income)+Number(r.outcome),incomePct=total?Number(r.income)/total*100:0;
+      return `<article class="surface register-balance-card">
+        <div class="register-balance-title"><span class="register-icon">▣</span><div><strong>${esc(r.name)}</strong><small>${esc(r.owner_name||"Shared")} · ${Number(r.record_count)} records this month</small></div></div>
+        <div class="register-balance-main"><span>Current balance · all time</span><strong class="${Number(r.balance)>=0?"positive":"negative"}">${money(r.balance)} ${esc(r.currency_code)}</strong></div>
+        <div class="register-balance-details"><div><span>This month · Income</span><strong class="positive">${money(r.income)}</strong></div><div><span>This month · Expenses</span><strong class="negative">${money(r.outcome)}</strong></div></div>
+        <div class="balance-flow-track"><i class="balance-income-part" style="width:${incomePct}%"></i><i class="balance-expense-part" style="width:${100-incomePct}%"></i></div>
+      </article>`;
+    }).join("") || '<div class="empty-state">No active cash registers.</div>';
+  } catch(err){$("cash-register-balances").textContent=err.message;}
+}
+async function loadTags() {
+  try {
+    tags=await api("/tags");
+    $("tag-list").innerHTML=tags.map(t=>`<div class="data-row tag-grid"><strong>#${esc(t.name)}</strong><span>${Number(t.record_count)}</span><span class="subtle">${t.last_used_date?`Last used ${dateLabel(t.last_used_date)}`:"Not used"}</span><span></span></div>`).join("") || '<div class="category-empty">No tags yet. Add tags while creating records.</div>';
+    $("f-tag").setAttribute("list","tag-suggestions");
+    let dl=$("tag-suggestions");if(!dl){dl=document.createElement("datalist");dl.id="tag-suggestions";$("f-tag").after(dl);}
+    dl.innerHTML=tags.map(t=>`<option value="${esc(t.name)}">`).join("");
+  } catch(err){$("tag-list").textContent=err.message;}
+}
 
-// Receipt AI
+function renderStatsPeople() {
+  $("stats-users").innerHTML=members.map(m=>`<label class="stats-user-option"><input type="checkbox" data-stats-person="${m.id}" value="${m.id}"><span>${esc(m.fullname)}</span></label>`).join("");
+  $("stats-users").addEventListener("change",e=>{
+    const input=e.target.closest("[data-stats-person]");if(!input)return;
+    input.checked?selectedStatsPeople.add(Number(input.value)):selectedStatsPeople.delete(Number(input.value));
+    loadStats();
+  });
+}
+async function loadStats() {
+  const period=selectedPeriod(), ids=[...selectedStatsPeople];
+  const params={...period}; if(ids.length)params.user_ids=ids;
+  try {
+    const [summaryRows, categoryRows]=await Promise.all([
+      api(`/summary/by-member?${queryString(params)}`),
+      api(`/summary/by-category?${queryString({...params,kind:"all"})}`)
+    ]);
+    const inc=summaryRows.reduce((s,r)=>s+Number(r.income),0),out=summaryRows.reduce((s,r)=>s+Number(r.outcome),0);
+    $("stats-income").textContent=money(inc);$("stats-expense").textContent=money(out);$("stats-balance").textContent=money(inc-out);
+    $("stats-selection-note").textContent=ids.length?`${ids.length} member(s) selected`:"Whole household selected";
+    $("stats-breakdown-title").textContent=ids.length?"Selected members":"Household overview";
+    const max=Math.max(1,...summaryRows.flatMap(r=>[Number(r.income),Number(r.outcome)]));
+    $("stats-comparison").innerHTML=summaryRows.map(r=>{
+      const i=Number(r.income),o=Number(r.outcome);
+      return `<div class="comparison-row"><div class="comparison-name"><strong>${esc(r.fullname)}</strong><span>Net ${money(Number(r.net))}</span></div><div class="comparison-bars"><div class="comparison-bar income" style="width:${i/max*100}%"></div><div class="comparison-bar expense" style="width:${o/max*100}%"></div></div><div class="comparison-values"><span class="positive">${money(i)}</span><span class="negative">${money(o)}</span></div></div>`;
+    }).join("") || '<div class="category-empty">No transactions for this period.</div>';
+    const outCats=categoryRows.filter(r=>r.category_type==="outcome"&&Number(r.outcome)>0).sort((a,b)=>Number(b.outcome)-Number(a.outcome));
+    const maxCat=Math.max(1,...outCats.map(r=>Number(r.outcome)));
+    $("category-bars").innerHTML=outCats.map(r=>`<div class="bar-row"><div class="bar-label"><span>${esc(r.category_name)}</span><strong>${money(r.outcome)}</strong></div><div class="bar-track"><i style="width:${Number(r.outcome)/maxCat*100}%"></i></div></div>`).join("")||'<div class="category-empty">No expense categories for this period.</div>';
+  } catch(err){$("stats-comparison").textContent=err.message;}
+}
+$("stats-period").addEventListener("change",loadStats);
 
-$("extract").onclick = async () => {
-    const f = $("receipt-file").files[0];
+$("simple-name").addEventListener("keydown",e=>{if(e.key==="Enter"){$("simple-save").click();}});
+$("receipt-file").addEventListener("change",async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  const form=new FormData();form.append("file",file);
+  $("receipt-message").textContent="Reading receipt…";
+  try {
+    const result=await api("/receipts/extract",{method:"POST",body:form});
+    if(result.reason)$("reason").value=result.reason;
+    if(result.outcome!=null){$("expense-amount").value=formatAmount(result.outcome);setKind("outcome");}
+    if(result.income!=null){$("income-amount").value=formatAmount(result.income);setKind("income");}
+    if(result.unit)$("unit").value=result.unit;
+    if(result.unit_price!=null)$("unit-price").value=formatAmount(result.unit_price);
+    $("receipt-file").dataset.receiptSource="receipt";
+    updateQuantity();
+    $("receipt-message").textContent="Receipt extracted. Review the fields and choose a category.";
+  } catch(err){$("receipt-message").textContent=err.message;}
+});
+$("expense-form").addEventListener("reset",()=>{delete $("receipt-file").dataset.receiptSource;});
 
-    if (!f) {
-        $("receipt-result").textContent = "Choose an image first.";
-        return;
-    }
-
-    const fd = new FormData();
-    fd.append("file", f);
-
-    $("receipt-result").textContent = "Extracting…";
-
-    try {
-        $("receipt-result").textContent = JSON.stringify(
-            await api("/api/receipts/extract", {
-                method: "POST",
-                body: fd
-            }),
-            null,
-            2
-        );
-    } catch (e) {
-        $("receipt-result").textContent = e.message;
-    }
-};
-
-// Initial loading
-
-(async () => {
-    if (!initData) {
-        $("error").textContent =
-            "Open this app from your Telegram bot. Telegram authentication is required.";
-        return;
-    }
-
-    try {
-        await refresh();
-        renderPrepared();
-    } catch (e) {
-        $("error").textContent = e.message;
-    }
-})();
+initialize();
