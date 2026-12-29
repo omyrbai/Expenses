@@ -576,36 +576,89 @@ async function loadTags() {
 }
 
 function renderStatsPeople() {
-  $("stats-users").innerHTML=members.map(m=>`<label class="stats-user-option"><input type="checkbox" data-stats-person="${m.id}" value="${m.id}"><span>${esc(m.fullname)}</span></label>`).join("");
-  $("stats-users").addEventListener("change",e=>{
-    const input=e.target.closest("[data-stats-person]");if(!input)return;
-    input.checked?selectedStatsPeople.add(Number(input.value)):selectedStatsPeople.delete(Number(input.value));
-    loadStats();
-  });
+  $("stats-users").innerHTML = members.map(m => `<label class="stats-user-choice"><input type="checkbox" data-stats-person="${m.id}" value="${m.id}" ${selectedStatsPeople.has(Number(m.id)) ? "checked" : ""}><span>${esc(m.fullname)}</span></label>`).join("");
 }
+
+$("stats-users").addEventListener("change", e => {
+  const input = e.target.closest("[data-stats-person]");
+  if (!input) return;
+  const id = Number(input.value);
+  input.checked ? selectedStatsPeople.add(id) : selectedStatsPeople.delete(id);
+  loadStats();
+});
+
+function renderCategoryStats(targetId, rows, kind) {
+  const amountKey = kind === "income" ? "income" : "outcome";
+  const filtered = rows
+    .filter(r => r.category_type === kind && Number(r[amountKey]) > 0)
+    .sort((a, b) => Number(b[amountKey]) - Number(a[amountKey]));
+  const max = Math.max(1, ...filtered.map(r => Number(r[amountKey])));
+  $(targetId).innerHTML = filtered.map(r => {
+    const value = Number(r[amountKey]);
+    const pct = Math.max(0, Math.min(100, value / max * 100));
+    return `<div class="category-stat-row">
+      <div class="category-stat-heading"><strong>${esc(r.category_name)}</strong><b class="${kind === "income" ? "positive" : "negative"}">${money(value)}</b></div>
+      <div class="category-stat-track"><i class="${kind === "income" ? "income" : "outcome"}" style="width:${pct}%"></i></div>
+    </div>`;
+  }).join("") || `<div class="category-empty">No ${kind} categories for this period.</div>`;
+}
+
 async function loadStats() {
-  const period=selectedPeriod(), ids=[...selectedStatsPeople];
-  const params={...period}; if(ids.length)params.user_ids=ids;
+  const period = selectedPeriod();
+  const ids = [...selectedStatsPeople];
+  const params = { ...period };
+  if (ids.length) params.user_ids = ids;
   try {
-    const [summaryRows, categoryRows]=await Promise.all([
+    const [summaryRows, categoryRows] = await Promise.all([
       api(`/summary/by-member?${queryString(params)}`),
-      api(`/summary/by-category?${queryString({...params,kind:"all"})}`)
+      api(`/summary/by-category?${queryString({ ...params, kind: "all" })}`)
     ]);
-    const inc=summaryRows.reduce((s,r)=>s+Number(r.income),0),out=summaryRows.reduce((s,r)=>s+Number(r.outcome),0);
-    $("stats-income").textContent=money(inc);$("stats-expense").textContent=money(out);$("stats-balance").textContent=money(inc-out);
-    $("stats-selection-note").textContent=ids.length?`${ids.length} member(s) selected`:"Whole household selected";
-    $("stats-breakdown-title").textContent=ids.length?"Selected members":"Household overview";
-    const max=Math.max(1,...summaryRows.flatMap(r=>[Number(r.income),Number(r.outcome)]));
-    $("stats-comparison").innerHTML=summaryRows.map(r=>{
-      const i=Number(r.income),o=Number(r.outcome);
-      return `<div class="comparison-row"><div class="comparison-name"><strong>${esc(r.fullname)}</strong><span>Net ${money(Number(r.net))}</span></div><div class="comparison-bars"><div class="comparison-bar income" style="width:${i/max*100}%"></div><div class="comparison-bar expense" style="width:${o/max*100}%"></div></div><div class="comparison-values"><span class="positive">${money(i)}</span><span class="negative">${money(o)}</span></div></div>`;
-    }).join("") || '<div class="category-empty">No transactions for this period.</div>';
-    const outCats=categoryRows.filter(r=>r.category_type==="outcome"&&Number(r.outcome)>0).sort((a,b)=>Number(b.outcome)-Number(a.outcome));
-    const maxCat=Math.max(1,...outCats.map(r=>Number(r.outcome)));
-    $("category-bars").innerHTML=outCats.map(r=>`<div class="bar-row"><div class="bar-label"><span>${esc(r.category_name)}</span><strong>${money(r.outcome)}</strong></div><div class="bar-track"><i style="width:${Number(r.outcome)/maxCat*100}%"></i></div></div>`).join("")||'<div class="category-empty">No expense categories for this period.</div>';
-  } catch(err){$("stats-comparison").textContent=err.message;}
+
+    const rowsById = new Map(summaryRows.map(r => [Number(r.user_id), r]));
+    const visibleMembers = (ids.length ? members.filter(m => ids.includes(Number(m.id))) : members);
+    const displayRows = visibleMembers.map(m => {
+      const row = rowsById.get(Number(m.id));
+      const income = Number(row?.income || 0);
+      const outcome = Number(row?.outcome || 0);
+      return { user_id: m.id, fullname: m.fullname, income, outcome, net: income - outcome };
+    });
+
+    const income = displayRows.reduce((sum, r) => sum + r.income, 0);
+    const outcome = displayRows.reduce((sum, r) => sum + r.outcome, 0);
+    $("stats-income").textContent = money(income);
+    $("stats-expense").textContent = money(outcome);
+    $("stats-balance").textContent = money(income - outcome);
+    $("stats-selection-note").textContent = ids.length ? `${ids.length} member(s) selected` : "Whole household selected";
+    $("stats-breakdown-title").textContent = ids.length ? "Selected members" : "Household overview";
+
+    const max = Math.max(1, ...displayRows.flatMap(r => [r.income, r.outcome]));
+    $("stats-comparison").innerHTML = displayRows.map(r => {
+      const incomePct = r.income / max * 100;
+      const outcomePct = r.outcome / max * 100;
+      return `<div class="comparison-row">
+        <div class="comparison-name"><strong>${esc(r.fullname)}</strong><span>Net ${money(r.net)}</span></div>
+        <div class="comparison-bars"><div class="comparison-bar income" style="width:${incomePct}%"></div><div class="comparison-bar expense" style="width:${outcomePct}%"></div></div>
+        <div class="comparison-values"><span class="positive">Income ${money(r.income)}</span><span class="negative">Outcome ${money(r.outcome)}</span></div>
+      </div>`;
+    }).join("") || '<div class="category-empty">No household members found.</div>';
+
+    renderCategoryStats("income-category-bars", categoryRows, "income");
+    renderCategoryStats("outcome-category-bars", categoryRows, "outcome");
+  } catch (err) {
+    $("stats-comparison").textContent = err.message;
+    $("income-category-bars").textContent = err.message;
+    $("outcome-category-bars").textContent = err.message;
+  }
 }
-$("stats-period").addEventListener("change",loadStats);
+
+$("stats-period").addEventListener("change", loadStats);
+document.querySelectorAll("[data-stats-tab]").forEach(button => {
+  button.addEventListener("click", () => {
+    const tab = button.dataset.statsTab;
+    document.querySelectorAll("[data-stats-tab]").forEach(b => b.classList.toggle("active", b === button));
+    ["overview", "income", "outcome"].forEach(name => $("stats-panel-" + name).classList.toggle("hidden", name !== tab));
+  });
+});
 
 $("simple-name").addEventListener("keydown",e=>{if(e.key==="Enter"){$("simple-save").click();}});
 $("receipt-file").addEventListener("change",async e=>{

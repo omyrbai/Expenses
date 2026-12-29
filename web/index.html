@@ -94,11 +94,15 @@
   </section>
 
   <section id="page-stats" class="page hidden">
-    <div class="page-title"><div><h2>Stats</h2><p>Household totals or a comparison between selected members.</p></div><select id="stats-period" class="compact-select"><option value="month">This month</option><option value="last-month">Last month</option><option value="year">This year</option><option value="all">All time</option></select></div>
+    <div class="page-title stats-page-heading"><div><h2>Stats</h2><p>Explore household and member activity.</p></div><label class="period-picker"><span>Period</span><select id="stats-period" class="compact-select"><option value="month">This month</option><option value="last-month">Last month</option><option value="year">This year</option><option value="all">All time</option></select></label></div>
     <section class="surface stats-controls"><div class="stats-control-heading"><strong>People</strong><span class="subtle">Select one or several household members</span></div><div id="stats-users" class="stats-user-options"></div><div class="stats-selection-note" id="stats-selection-note">Whole household selected</div></section>
-    <div class="stats-grid"><article class="surface stat-card"><span>Total income</span><strong class="positive" id="stats-income">—</strong><small>Selected people and period</small></article><article class="surface stat-card"><span>Total expenses</span><strong class="negative" id="stats-expense">—</strong><small>Selected people and period</small></article><article class="surface stat-card"><span>Net balance</span><strong id="stats-balance">—</strong><small>Income minus expenses</small></article></div>
-    <div class="surface chart-card stats-comparison-card"><div class="card-heading"><h3 id="stats-breakdown-title">Household overview</h3><span class="subtle">Income · Expenses · Net</span></div><div id="stats-comparison" class="stats-comparison"></div></div>
-    <div class="surface chart-card"><div class="card-heading"><h3>Expenses by category</h3><span class="subtle">Selected people</span></div><div id="category-bars" class="bars"></div></div>
+    <div class="stats-tabs" role="tablist" aria-label="Statistics view"><button type="button" class="stats-tab active" data-stats-tab="overview">Overview</button><button type="button" class="stats-tab" data-stats-tab="income">Income</button><button type="button" class="stats-tab" data-stats-tab="outcome">Outcome</button></div>
+    <section id="stats-panel-overview" class="stats-panel">
+      <div class="stats-grid"><article class="surface stat-card"><span>Total income</span><strong class="positive" id="stats-income">—</strong></article><article class="surface stat-card"><span>Total expenses</span><strong class="negative" id="stats-expense">—</strong></article><article class="surface stat-card"><span>Net balance</span><strong id="stats-balance">—</strong></article></div>
+      <div class="surface chart-card stats-comparison-card"><div class="card-heading"><h3 id="stats-breakdown-title">Household overview</h3><span class="subtle">Income · Expenses · Net</span></div><div id="stats-comparison" class="stats-comparison"></div></div>
+    </section>
+    <section id="stats-panel-income" class="stats-panel hidden"><div class="surface chart-card"><div class="card-heading"><h3>Income by category</h3><span class="subtle">Selected people and period</span></div><div id="income-category-bars" class="category-stat-bars"></div></div></section>
+    <section id="stats-panel-outcome" class="stats-panel hidden"><div class="surface chart-card"><div class="card-heading"><h3>Outcome by category</h3><span class="subtle">Selected people and period</span></div><div id="outcome-category-bars" class="category-stat-bars"></div></div></section>
   </section>
 
   <section id="page-categories" class="page hidden">
