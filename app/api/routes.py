@@ -895,6 +895,7 @@ def summary_by_category(
             func.count(Expense.id).label("record_count"),
         )
         .join(Category, Expense.category_id == Category.id)
+        .join(User, Expense.created_by == User.id)
     )
 
     if start_date:
@@ -919,6 +920,56 @@ def summary_by_category(
 
     results = q.all()
 
+    member_q = (
+        db.query(
+            Expense.category_id.label("category_id"),
+            User.id.label("user_id"),
+            User.fullname.label("fullname"),
+            func.coalesce(
+                func.sum(Expense.income), 0
+            ).label("income"),
+            func.coalesce(
+                func.sum(Expense.outcome), 0
+            ).label("outcome"),
+        )
+        .join(User, Expense.created_by == User.id)
+        .join(Category, Expense.category_id == Category.id)
+    )
+
+    if start_date:
+        member_q = member_q.filter(Expense.expense_date >= start_date)
+
+    if end_date:
+        member_q = member_q.filter(Expense.expense_date <= end_date)
+
+    if user_ids:
+        member_q = member_q.filter(Expense.created_by.in_(user_ids))
+
+    if kind == "income":
+        member_q = member_q.filter(Expense.income.is_not(None))
+    elif kind == "outcome":
+        member_q = member_q.filter(Expense.outcome.is_not(None))
+
+    member_q = member_q.group_by(
+        Expense.category_id,
+        User.id,
+        User.fullname,
+    )
+
+    member_results = member_q.all()
+
+    members_by_category = {}
+
+    for row in member_results:
+        members_by_category.setdefault(row.category_id, []).append(
+            {
+                "user_id": row.user_id,
+                "fullname": row.fullname,
+                "income": row.income,
+                "outcome": row.outcome,
+            }
+        )
+
     return [
         {
             "category_id": row.category_id,
@@ -930,6 +981,7 @@ def summary_by_category(
             "total": row.income if kind == "income" else (
                 row.outcome if kind == "outcome" else row.income + row.outcome
             ),
+            "members": members_by_category.get(row.category_id, []),
         }
         for row in results
     ]

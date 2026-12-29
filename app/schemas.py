@@ -107,6 +107,12 @@ class TagListItem(BaseModel):
     record_count: int
     last_used_date: date | None
 
+class CategoryMemberSummary(BaseModel):
+    user_id: int
+    fullname: str
+    income: Decimal
+    outcome: Decimal
+
 
 class CategorySummaryItem(BaseModel):
     category_id: int
@@ -117,7 +123,7 @@ class CategorySummaryItem(BaseModel):
     outcome: Decimal
     record_count: int
     total: Decimal
-
+    members: list[CategoryMemberSummary] = Field(default_factory=list)
 
 class ExpenseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

@@ -575,8 +575,34 @@ async function loadTags() {
   } catch(err){$("tag-list").textContent=err.message;}
 }
 
+const statsPersonColors = [
+  "#4F86C6", // Blue
+  "#D18B47", // Orange
+  "#8B70B5", // Purple
+  "#399B83"  // Teal
+];
+
+function getStatsPersonColor(userId) {
+  const index = members.findIndex(m => Number(m.id) === Number(userId));
+  return statsPersonColors[index % statsPersonColors.length] || "#4F86C6";
+}
+
 function renderStatsPeople() {
-  $("stats-users").innerHTML = members.map(m => `<label class="stats-user-choice"><input type="checkbox" data-stats-person="${m.id}" value="${m.id}" ${selectedStatsPeople.has(Number(m.id)) ? "checked" : ""}><span>${esc(m.fullname)}</span></label>`).join("");
+  $("stats-users").innerHTML = members.map(m => {
+    const color = getStatsPersonColor(m.id);
+
+    return `
+      <label class="stats-user-choice" style="--person-color: ${color}">
+        <input
+          type="checkbox"
+          data-stats-person="${m.id}"
+          value="${m.id}"
+          ${selectedStatsPeople.has(Number(m.id)) ? "checked" : ""}
+        >
+        <span>${esc(m.fullname)}</span>
+      </label>
+    `;
+  }).join("");
 }
 
 $("stats-users").addEventListener("change", e => {
@@ -589,16 +615,61 @@ $("stats-users").addEventListener("change", e => {
 
 function renderCategoryStats(targetId, rows, kind) {
   const amountKey = kind === "income" ? "income" : "outcome";
+
   const filtered = rows
     .filter(r => r.category_type === kind && Number(r[amountKey]) > 0)
     .sort((a, b) => Number(b[amountKey]) - Number(a[amountKey]));
+
   const max = Math.max(1, ...filtered.map(r => Number(r[amountKey])));
+
   $(targetId).innerHTML = filtered.map(r => {
     const value = Number(r[amountKey]);
     const pct = Math.max(0, Math.min(100, value / max * 100));
+
+    const personRows = (r.members || [])
+      .map(m => ({
+        name: m.fullname || "Unknown",
+        amount: Number(m[amountKey]) || 0,
+        color: getStatsPersonColor(m.user_id)
+      }))
+      .filter(m => m.amount > 0);
+
+    const memberTotal = personRows.reduce((sum, m) => sum + m.amount, 0);
+
+    const segments = personRows.map(m => {
+      const width = memberTotal > 0 ? (m.amount / memberTotal * 100) : 0;
+
+      return `<i
+        class="category-person-segment"
+        style="width:${width}%; background:${m.color}"
+        title="${esc(m.name)}: ${money(m.amount)}"
+      ></i>`;
+    }).join("");
+
+    const people = personRows.map(m => `
+      <div class="category-member-row">
+        <span class="category-member-name">
+          <i class="category-member-dot" style="background:${m.color}"></i>
+          ${esc(m.name)}
+        </span>
+        <b>${money(m.amount)}</b>
+      </div>
+    `).join("");
+
     return `<div class="category-stat-row">
-      <div class="category-stat-heading"><strong>${esc(r.category_name)}</strong><b class="${kind === "income" ? "positive" : "negative"}">${money(value)}</b></div>
-      <div class="category-stat-track"><i class="${kind === "income" ? "income" : "outcome"}" style="width:${pct}%"></i></div>
+      <div class="category-stat-heading">
+        <strong>${esc(r.category_name)}</strong>
+        <b class="${kind === "income" ? "positive" : "negative"}">${money(value)}</b>
+      </div>
+      <div class="category-stat-track">
+        <i class="${kind === "income" ? "income" : "outcome"}" style="width:${pct}%"></i>
+      </div>
+      <div class="category-person-track">
+        ${segments}
+      </div>
+      <div class="category-members-list">
+        ${people}
+      </div>
     </div>`;
   }).join("") || `<div class="category-empty">No ${kind} categories for this period.</div>`;
 }
