@@ -493,7 +493,7 @@ def list_expenses(
             "unit_price": record.unit_price,
             "cash_register_id": record.cash_register_id,
             "cash_register_name": record.cash_register.name,
-
+            "currency_code": record.cash_register.currency_code,
             "category_id": record.category_id,
             "category_name": (
                 record.category.name if record.category else None
