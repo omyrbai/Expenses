@@ -29,7 +29,7 @@ let categoryPickerType = null;
 let categoryPickerTarget = "entry";
 let pendingDeleteIds = [];
 
-const money = (n) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Number(n || 0)).replace(/,/g, " ");
+const money = (n) => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n || 0)).replace(/,/g, " ");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const amountOf = r => Number(r.income ?? r.outcome ?? 0);
 const kindOf = r => r.income !== null && r.income !== undefined ? "income" : "outcome";
