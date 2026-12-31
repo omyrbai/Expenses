@@ -58,7 +58,7 @@ def auth(identity: Identity = Depends(auth_identity)) -> User:
 
 def get_notification_recipients(
     db: Session,
-    actor_telegram_id: int,
+    actor_user_id: int,
 ) -> list[int]:
     rows = (
         db.query(Identity.telegram_id)
@@ -66,7 +66,7 @@ def get_notification_recipients(
         .filter(
             Identity.is_active.is_(True),
             User.is_active.is_(True),
-            Identity.telegram_id != actor_telegram_id,
+            Identity.user_id != actor_user_id,
         )
         .all()
     )
@@ -573,7 +573,7 @@ def add_expense(
     db.refresh(obj)
     recipients = get_notification_recipients(
         db,
-        identity.telegram_id,
+        user.id,
     )
 
     if recipients:
@@ -725,7 +725,7 @@ def add_expenses_batch(
 
         recipients = get_notification_recipients(
             db,
-            identity.telegram_id,
+            user.id,
         )
 
         if recipients:
