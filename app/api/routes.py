@@ -622,6 +622,10 @@ def add_expenses_batch(
 
     created_records = []
     notification_lines = []
+
+    total_income = {}
+    total_outcome = {}
+
     try:
         for item in data:
             # Validate cash register
@@ -694,15 +698,23 @@ def add_expenses_batch(
             created_records.append(obj)
             is_income = obj.income is not None
             amount = obj.income if is_income else obj.outcome
-            transaction_type = "Income" if is_income else "Outcome"
+            sign = "➕" if is_income else "➖"
 
             notification_lines.append(
-                f"• <b>{transaction_type}</b>: "
-                f"{amount:,.2f} {html.escape(cash.currency_code)}\n"
-                f"  Reason: {html.escape(obj.reason)}\n"
-                f"  Category: {html.escape(cat.name)}\n"
-                f"  Cash register: {html.escape(cash.name)}"
+                f"{sign} <b>{amount:,.2f} "
+                f"{html.escape(cash.currency_code)}</b>\n"
+                f"{html.escape(obj.reason)}"
             )
+            currency_code = cash.currency_code
+
+            if is_income:
+                total_income[currency_code] = (
+                        total_income.get(currency_code, Decimal("0")) + amount
+                )
+            else:
+                total_outcome[currency_code] = (
+                        total_outcome.get(currency_code, Decimal("0")) + amount
+                )
 
         # Save everything together
         db.flush()
@@ -721,11 +733,38 @@ def add_expenses_batch(
                 user.fullname or "A household member"
             )
 
+            summary_lines = []
+
+            currencies = sorted(
+                set(total_income) | set(total_outcome)
+            )
+
+            for currency in currencies:
+                income = total_income.get(currency, Decimal("0"))
+                outcome = total_outcome.get(currency, Decimal("0"))
+                balance = income - outcome
+
+                currency = html.escape(currency)
+
+                summary_lines.append(
+                    f"➕ <b>Income:</b> {income:,.2f} {currency}"
+                )
+
+                summary_lines.append(
+                    f"➖ <b>Outcome:</b> {outcome:,.2f} {currency}"
+                )
+
+                summary_lines.append(
+                    f"💵 <b>Balance:</b> {balance:+,.2f} {currency}"
+                )
+
             message = (
-                "➕ <b>New records added</b>\n\n"
-                f"<b>Added by:</b> {actor_name}\n"
-                f"<b>Number of records:</b> {len(created_records)}\n\n"
-                + "\n\n".join(notification_lines)
+                    "🟢\n\n"
+                    f"👤 <b>{actor_name}</b>\n"
+                    f"🧾 {len(created_records)} records\n\n"
+                    + "\n\n".join(notification_lines)
+                    + "\n\n──────────────\n"
+                    + "\n".join(summary_lines)
             )
 
             background_tasks.add_task(
