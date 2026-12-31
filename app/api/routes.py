@@ -1,4 +1,5 @@
 
+import html
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from decimal import Decimal, ROUND_HALF_UP
@@ -12,12 +13,13 @@ from fastapi import (
     Request,
     UploadFile,
     File,
+    BackgroundTasks,
 )
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import func
 
 from app.db.database import get_db
-from app.db.models import User, Expense, Category, CategoryAlias, Tag, CashRegister
+from app.db.models import User, Identity, Expense, Category, CategoryAlias, Tag, CashRegister
 from app.schemas import (
     ExpenseCreate,
     ExpenseUpdate,
@@ -33,8 +35,8 @@ from app.schemas import (
     CategorySummaryItem,
     TagListItem,
 )
-from app.services.telegram_auth import get_current_user
-from app.services.bot import handle_update
+from app.services.telegram_auth import get_current_user, get_current_identity
+from app.services.bot import handle_update, notify_recipients
 from app.services.ai_receipt import extract_receipt
 from app.services.ai_category import suggest_category_and_unit
 from app.services.category_history import find_category_from_history
@@ -44,11 +46,32 @@ from app.core.config import settings
 router = APIRouter(prefix="/api")
 
 
-def auth(
+def auth_identity(
     db: Session = Depends(get_db),
     x_telegram_init_data: str | None = Header(default=None),
-):
-    return get_current_user(db, x_telegram_init_data)
+) -> Identity:
+    return get_current_identity(db, x_telegram_init_data)
+
+
+def auth(identity: Identity = Depends(auth_identity)) -> User:
+    return identity.user
+
+def get_notification_recipients(
+    db: Session,
+    actor_telegram_id: int,
+) -> list[int]:
+    rows = (
+        db.query(Identity.telegram_id)
+        .join(User, Identity.user_id == User.id)
+        .filter(
+            Identity.is_active.is_(True),
+            User.is_active.is_(True),
+            Identity.telegram_id != actor_telegram_id,
+        )
+        .all()
+    )
+
+    return [row[0] for row in rows]
 
 
 @router.get("/health")
@@ -492,8 +515,10 @@ def list_expenses(
 @router.post("/expenses", response_model=ExpenseOut)
 def add_expense(
     data: ExpenseCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(auth),
+    identity: Identity = Depends(auth_identity),
 ):
     cash = db.get(CashRegister, data.cash_register_id)
 
@@ -546,6 +571,37 @@ def add_expense(
     db.add(obj)
     db.commit()
     db.refresh(obj)
+    recipients = get_notification_recipients(
+        db,
+        identity.telegram_id,
+    )
+
+    if recipients:
+        actor_name = html.escape(user.fullname or "A household member")
+        reason = html.escape(obj.reason)
+        category_name = html.escape(cat.name)
+        cash_name = html.escape(cash.name)
+
+        is_income = obj.income is not None
+        amount = obj.income if is_income else obj.outcome
+        transaction_type = "Income" if is_income else "Outcome"
+        currency = html.escape(cash.currency_code)
+
+        message = (
+            f"➕ <b>New {transaction_type.lower()} record</b>\n\n"
+            f"<b>Added by:</b> {actor_name}\n"
+            f"<b>Amount:</b> {amount:,.2f} {currency}\n"
+            f"<b>Reason:</b> {reason}\n"
+            f"<b>Category:</b> {category_name}\n"
+            f"<b>Cash register:</b> {cash_name}\n"
+            f"<b>Date:</b> {obj.expense_date}"
+        )
+
+        background_tasks.add_task(
+            notify_recipients,
+            recipients,
+            message,
+        )
 
     return obj
 

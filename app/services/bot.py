@@ -22,6 +22,27 @@ async def tg(method: str, payload: dict):
         return body.get("result")
 
 
+async def send_notification(telegram_id: int, message: str):
+    await tg(
+        "sendMessage",
+        {
+            "chat_id": telegram_id,
+            "text": message,
+            "parse_mode": "HTML",
+        },
+    )
+
+async def notify_recipients(telegram_ids: list[int], message: str):
+    for telegram_id in telegram_ids:
+        try:
+            await send_notification(telegram_id, message)
+        except Exception:
+            import logging
+            logging.exception(
+                "Failed to send notification to Telegram ID %s",
+                telegram_id,
+            )
+
 
 async def handle_update(update: dict, db):
     message = update.get("message")

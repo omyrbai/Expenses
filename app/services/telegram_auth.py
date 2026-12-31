@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.db.models import Identity, User
 
 
-def get_current_user(db: Session, init_data: str | None) -> User:
+def get_current_identity(db: Session, init_data: str | None) -> Identity:
     if not settings.telegram_bot_token:
         raise HTTPException(503, "Telegram bot is not configured.")
 
@@ -78,4 +78,8 @@ def get_current_user(db: Session, init_data: str | None) -> User:
     if not user or not user.is_active:
         raise HTTPException(403, "Your Telegram account is not authorized.")
 
-    return user
+    return identity
+
+def get_current_user(db: Session, init_data: str | None) -> User:
+    identity = get_current_identity(db, init_data)
+    return identity.user
