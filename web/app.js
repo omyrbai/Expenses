@@ -30,6 +30,8 @@ let categoryPickerTarget = "entry";
 let pendingDeleteIds = [];
 
 const money = (n) => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n || 0)).replace(/,/g, " ");
+console.log("Money formatter test:", money(388679));
+console.log("Loaded app version: decimals-test-1");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const amountOf = r => Number(r.income ?? r.outcome ?? 0);
 const kindOf = r => r.income !== null && r.income !== undefined ? "income" : "outcome";
