@@ -100,6 +100,14 @@ function queryString(obj) {
 }
 
 async function initialize() {
+
+  document.body.insertAdjacentHTML(
+      "afterbegin",
+      `<div style="background:#fff3cd;color:#222;padding:12px;text-align:center;font-weight:bold;position:relative;z-index:9999">
+        Formatter test: ${money(388679)}
+      </div>`
+  );
+
   const tg = window.Telegram?.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
   if (!telegramInitData()) {
