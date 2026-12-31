@@ -493,7 +493,7 @@ def list_expenses(
             "unit_price": record.unit_price,
             "cash_register_id": record.cash_register_id,
             "cash_register_name": record.cash_register.name,
-            "currency_code": record.cash_register.currency_code,
+
             "category_id": record.category_id,
             "category_name": (
                 record.category.name if record.category else None
@@ -747,15 +747,15 @@ def add_expenses_batch(
                 currency = html.escape(currency)
 
                 summary_lines.append(
-                    f"➕ <b>Income:</b> {income:,.2f} {currency}"
+                    f"➕{income:,.2f} {currency}"
                 )
 
                 summary_lines.append(
-                    f"➖ <b>Outcome:</b> {outcome:,.2f} {currency}"
+                    f"➖{outcome:,.2f} {currency}"
                 )
 
                 summary_lines.append(
-                    f"💵 <b>Balance:</b> {balance:+,.2f} {currency}"
+                    f"💵{balance:+,.2f} {currency}"
                 )
 
             message = (
@@ -783,14 +783,29 @@ def add_expenses_batch(
 def update_expense(
     expense_id: int,
     data: ExpenseUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(auth),
+    identity: Identity = Depends(auth_identity),
 ):
     obj = db.get(Expense, expense_id)
 
     if not obj:
         raise HTTPException(404, "Record not found.")
-
+    old_currency = obj.cash_register.currency_code
+    old_values = {
+        "expense_date": obj.expense_date,
+        "expense_time": obj.expense_time,
+        "income": obj.income,
+        "outcome": obj.outcome,
+        "reason": obj.reason,
+        "quantity": obj.quantity,
+        "unit": obj.unit,
+        "unit_price": obj.unit_price,
+        "cash_register_name": obj.cash_register.name,
+        "category_name": obj.category.name,
+        "tags": sorted(tag.name for tag in obj.tags),
+    }
     fields = data.model_fields_set
 
     # Determine the effective cash register.
@@ -801,7 +816,7 @@ def update_expense(
     )
 
     cash = db.get(CashRegister, cash_register_id)
-
+    new_currency = cash.currency_code
     if not cash or not cash.is_active:
         raise HTTPException(400, "Select an active cash register.")
 
@@ -902,9 +917,107 @@ def update_expense(
                 resolved_tags.append(tag_obj)
 
             obj.tags = resolved_tags
+        # Collect fields whose values actually changed.
+        new_values = {
+            "expense_date": obj.expense_date,
+            "expense_time": obj.expense_time,
+            "income": obj.income,
+            "outcome": obj.outcome,
+            "reason": obj.reason,
+            "quantity": obj.quantity,
+            "unit": obj.unit,
+            "unit_price": obj.unit_price,
+            "cash_register_name": cash.name,
+            "category_name": cat.name,
+            "tags": sorted(tag.name for tag in obj.tags),
+        }
+
+        changed_fields = {
+            field: {
+                "old": old_values[field],
+                "new": new_values[field],
+            }
+            for field in old_values
+            if old_values[field] != new_values[field]
+        }
+        field_labels = {
+            "expense_date": "Date",
+            "expense_time": "Time",
+            "income": "Income",
+            "outcome": "Outcome",
+            "reason": "Reason",
+            "quantity": "Quantity",
+            "unit": "Unit",
+            "unit_price": "Unit price",
+            "cash_register_name": "Cash register",
+            "category_name": "Category",
+            "tags": "Tags",
+        }
+
+        def format_change_value(field, value, currency_code=None):
+            if value is None:
+                return "—"
+
+            if field in {"income", "outcome", "unit_price"}:
+                formatted = f"{value:,.2f}"
+                return f"{formatted} {currency_code}" if currency_code else formatted
+
+            if field == "tags":
+                return ", ".join(value) if value else "—"
+
+            if field == "expense_date":
+                return value.strftime("%Y-%m-%d")
+
+            if field == "expense_time":
+                return value.strftime("%H:%M")
+
+            return str(value)
 
         db.commit()
         db.refresh(obj)
+
+        if changed_fields:
+            recipients = get_notification_recipients(db, user.id)
+
+            if recipients:
+                actor_name = html.escape(
+                    user.fullname or "A household member"
+                )
+
+                change_lines = []
+
+                for field, change in changed_fields.items():
+                    label = field_labels.get(field, field)
+
+                    old_value = format_change_value(
+                        field,
+                        change["old"],
+                        old_currency,
+                    )
+                    new_value = format_change_value(
+                        field,
+                        change["new"],
+                        new_currency,
+                    )
+
+                    change_lines.append(
+                        f"<b>{html.escape(label)}:</b>\n"
+                        f"<s>{html.escape(old_value)}</s> → "
+                        f"<b>{html.escape(new_value)}</b>"
+                    )
+
+                message = (
+                        "🟡\n\n"
+                        f"👤 <b>{actor_name}</b>\n"
+                        "✏️ Edited a record\n\n"
+                        + "\n\n".join(change_lines)
+                )
+
+                background_tasks.add_task(
+                    notify_recipients,
+                    recipients,
+                    message,
+                )
 
         return obj
 
@@ -916,16 +1029,81 @@ def update_expense(
 @router.delete("/expenses/{expense_id}")
 def delete_expense(
     expense_id: int,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(auth),
+    identity: Identity = Depends(auth_identity),
 ):
     obj = db.get(Expense, expense_id)
 
     if not obj:
         raise HTTPException(404, "Record not found.")
-
+    deleted_record = {
+        "date": obj.expense_date,
+        "time": obj.expense_time,
+        "income": obj.income,
+        "outcome": obj.outcome,
+        "reason": obj.reason,
+        "quantity": obj.quantity,
+        "unit": obj.unit,
+        "unit_price": obj.unit_price,
+        "currency": obj.cash_register.currency_code,
+        "cash_register": obj.cash_register.name,
+        "category": obj.category.name if obj.category else "—",
+        "tags": sorted(tag.name for tag in obj.tags),
+    }
     db.delete(obj)
     db.commit()
+
+    recipients = get_notification_recipients(db, user.id)
+
+    if recipients:
+        actor_name = html.escape(user.fullname or "A household member")
+        reason = html.escape(deleted_record["reason"])
+        currency = html.escape(deleted_record["currency"])
+
+        is_income = deleted_record["income"] is not None
+        amount = (
+            deleted_record["income"]
+            if is_income
+            else deleted_record["outcome"]
+        )
+        sign = "➕" if is_income else "➖"
+        transaction_type = "Income" if is_income else "Outcome"
+
+        details = [
+            f"🔴 <b>Deleted {transaction_type.lower()} record</b>",
+            "",
+            f"👤 <b>{actor_name}</b>",
+            f"{sign} <b>{amount:,.2f} {currency}</b>",
+            f"<b>Reason:</b> {reason}",
+            f"<b>Date:</b> {deleted_record['date']}",
+            f"<b>Category:</b> {html.escape(deleted_record['category'])}",
+            f"<b>Cash register:</b> {html.escape(deleted_record['cash_register'])}",
+        ]
+
+        if deleted_record["quantity"] is not None:
+            quantity = html.escape(str(deleted_record["quantity"]))
+            unit = html.escape(deleted_record["unit"] or "")
+            details.append(f"<b>Quantity:</b> {quantity} {unit}".strip())
+
+        if deleted_record["unit_price"] is not None:
+            details.append(
+                f"<b>Unit price:</b> "
+                f"{deleted_record['unit_price']:,.2f} {currency}"
+            )
+
+        if deleted_record["tags"]:
+            tags = html.escape(", ".join(deleted_record["tags"]))
+            details.append(f"<b>Tags:</b> {tags}")
+
+        message = "\n".join(details)
+
+        background_tasks.add_task(
+            notify_recipients,
+            recipients,
+            message,
+        )
 
     return {"deleted": True}
 
