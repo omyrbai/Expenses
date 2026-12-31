@@ -609,8 +609,10 @@ def add_expense(
 @router.post("/expenses/batch", response_model=list[ExpenseOut])
 def add_expenses_batch(
     data: list[ExpenseCreate],
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(auth),
+    identity: Identity = Depends(auth_identity),
 ):
     if not data:
         raise HTTPException(400, "No records provided.")
@@ -619,7 +621,7 @@ def add_expenses_batch(
         raise HTTPException(400, "Maximum 100 records per batch.")
 
     created_records = []
-
+    notification_lines = []
     try:
         for item in data:
             # Validate cash register
@@ -690,6 +692,17 @@ def add_expenses_batch(
 
             db.add(obj)
             created_records.append(obj)
+            is_income = obj.income is not None
+            amount = obj.income if is_income else obj.outcome
+            transaction_type = "Income" if is_income else "Outcome"
+
+            notification_lines.append(
+                f"• <b>{transaction_type}</b>: "
+                f"{amount:,.2f} {html.escape(cash.currency_code)}\n"
+                f"  Reason: {html.escape(obj.reason)}\n"
+                f"  Category: {html.escape(cat.name)}\n"
+                f"  Cash register: {html.escape(cash.name)}"
+            )
 
         # Save everything together
         db.flush()
@@ -698,6 +711,28 @@ def add_expenses_batch(
         for obj in created_records:
             db.refresh(obj)
 
+        recipients = get_notification_recipients(
+            db,
+            identity.telegram_id,
+        )
+
+        if recipients:
+            actor_name = html.escape(
+                user.fullname or "A household member"
+            )
+
+            message = (
+                "➕ <b>New records added</b>\n\n"
+                f"<b>Added by:</b> {actor_name}\n"
+                f"<b>Number of records:</b> {len(created_records)}\n\n"
+                + "\n\n".join(notification_lines)
+            )
+
+            background_tasks.add_task(
+                notify_recipients,
+                recipients,
+                message,
+            )
         return created_records
 
     except Exception:
