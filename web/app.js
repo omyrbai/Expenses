@@ -541,7 +541,7 @@ function renderCategoryBranch(parentId = null, depth = 0) {
     const count = categoryCounts.get(Number(c.id)) || 0;
 
     return `
-      <div class="category-tree-row category-tree-grid" data-category-row="${c.id}">
+      <div class="category-tree-row category-tree-grid ${c.type === "income" ? "category-income" : "category-outcome"}" data-category-row="${c.id}">
         <div class="category-tree-name" style="--tree-depth:${depth}">
           ${has
             ? `<button type="button" class="tree-toggle" data-toggle-category="${c.id}">${expanded ? "−" : "＋"}</button>`
@@ -549,7 +549,9 @@ function renderCategoryBranch(parentId = null, depth = 0) {
           <strong>${esc(c.name)}</strong>
         </div>
 
-        <span class="category-record-count">🙂 #${count}</span>
+        <span class="category-record-count">
+          ${c.type === "income" ? "↗" : "↘"} · #${count}
+        </span>
 
         <button type="button"
                 class="category-info-btn"
