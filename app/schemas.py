@@ -125,6 +125,32 @@ class CategorySummaryItem(BaseModel):
     total: Decimal
     members: list[CategoryMemberSummary] = Field(default_factory=list)
 
+    direct_record_count: int = 0
+    total_record_count: int = 0
+    total_income: Decimal = Decimal("0")
+    total_outcome: Decimal = Decimal("0")
+
+
+class CategoryDetailSummary(BaseModel):
+    category_id: int
+    category_name: str
+    category_type: str
+    parent_category_id: int | None
+    parent_category_name: str | None
+    created_at: datetime
+
+    direct_record_count: int
+    direct_income: Decimal
+    direct_outcome: Decimal
+
+    total_record_count: int
+    total_income: Decimal
+    total_outcome: Decimal
+
+    subcategories: list[dict] = Field(default_factory=list)
+    members: list[CategoryMemberSummary] = Field(default_factory=list)
+
+
 class ExpenseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int

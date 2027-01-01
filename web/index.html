@@ -110,9 +110,14 @@
     <div class="surface category-filters">
       <div class="category-filter-type"><label for="category-type-filter">Type</label><select id="category-type-filter" class="text-input"><option value="">All categories</option><option value="outcome">Expenses</option><option value="income">Income</option></select></div>
       <div class="category-search-wrap"><label for="category-search-input">Search categories</label><div class="category-search-control"><input id="category-search-input" class="text-input" placeholder="Type a name, e.g. uy, then press Enter"><button type="button" id="add-category-search" class="btn btn-outline">Add</button></div><div id="category-search-chips" class="search-chips"></div></div>
-      <button type="button" id="clear-category-filters" class="btn btn-quiet category-clear">Clear filters</button>
-    </div>
-    <div class="surface data-table category-tree-table"><div class="table-head category-tree-grid"><span>Category</span><span>Type</span><span>Records</span><span></span></div><div id="category-list"></div></div>
+        <button type="button" id="clear-category-filters" class="btn btn-quiet category-clear">Clear filters</button>
+        </div>
+        <div class="surface data-table category-tree-table">
+      <div class="table-head category-tree-grid category-tree-header">
+    <span>Categories</span>
+  </div>
+  <div id="category-list"></div>
+</div>
   </section>
 
   <section id="page-balances" class="page hidden">
@@ -163,6 +168,19 @@
 
 <div class="modal-backdrop hidden" id="confirm-modal"><section class="modal confirm-modal surface" role="dialog" aria-modal="true"><div class="confirm-symbol">!</div><h2>Delete selected records?</h2><p id="delete-message">This action cannot be undone.</p><div class="modal-footer"><button class="btn btn-quiet" data-close="confirm-modal">Cancel</button><button class="btn btn-danger" id="confirm-delete">Delete records</button></div></section></div>
 <div class="modal-backdrop hidden" id="simple-modal"><section class="modal confirm-modal surface"><div class="modal-heading"><h2 id="simple-title">Add item</h2><button class="icon-btn" data-close="simple-modal">×</button></div><label class="field-label" for="simple-name">Name</label><input id="simple-name" class="text-input"><label class="field-label" for="simple-type">Type</label><select id="simple-type" class="text-input"><option value="outcome">Expense</option><option value="income">Income</option></select><label class="field-label" for="simple-parent">Parent category <span>(optional)</span></label><select id="simple-parent" class="text-input"><option value="">Root category</option></select><div class="modal-footer"><button class="btn btn-quiet" data-close="simple-modal">Cancel</button><button class="btn btn-primary" id="simple-save">Save</button></div></section></div>
+<div id="category-info-modal" class="modal-backdrop hidden">
+  <div class="surface modal category-info-modal">
+    <div class="modal-heading">
+      <div>
+        <h2 id="category-info-title">Category information</h2>
+        <p>Details about this category</p>
+      </div>
+      <button type="button" class="icon-btn" data-close="category-info-modal">×</button>
+    </div>
+
+    <div id="category-info-content"></div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

@@ -33,6 +33,7 @@ from app.schemas import (
     CategorySuggestRequest,
     CategorySuggestResponse,
     CategorySummaryItem,
+    CategoryDetailSummary,
     TagListItem,
 )
 from app.services.telegram_auth import get_current_user, get_current_identity
@@ -1293,6 +1294,140 @@ def summary_by_category(
         }
         for row in results
     ]
+
+
+@router.get(
+    "/categories/{category_id}/summary",
+    response_model=CategoryDetailSummary,
+)
+def category_detail_summary(
+    category_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(auth),
+):
+    category = db.query(Category).filter(
+        Category.id == category_id
+    ).first()
+
+    if not category:
+        raise HTTPException(404, "Category not found.")
+
+    # Collect this category and all its descendants.
+    descendant_ids = {category.id}
+    current_ids = {category.id}
+
+    while current_ids:
+        children = (
+            db.query(Category.id)
+            .filter(Category.parent_category_id.in_(current_ids))
+            .all()
+        )
+
+        current_ids = {
+            row.id for row in children
+        } - descendant_ids
+
+        descendant_ids.update(current_ids)
+
+    # Calculate direct and total amounts.
+    def get_totals(category_ids):
+        row = (
+            db.query(
+                func.count(Expense.id).label("record_count"),
+                func.coalesce(func.sum(Expense.income), 0).label("income"),
+                func.coalesce(func.sum(Expense.outcome), 0).label("outcome"),
+            )
+            .filter(Expense.category_id.in_(category_ids))
+            .one()
+        )
+
+        return {
+            "record_count": row.record_count,
+            "income": row.income,
+            "outcome": row.outcome,
+        }
+
+    direct = get_totals({category.id})
+    total = get_totals(descendant_ids)
+
+    # Calculate member totals across this category and descendants.
+    member_rows = (
+        db.query(
+            User.id.label("user_id"),
+            User.fullname.label("fullname"),
+            func.coalesce(func.sum(Expense.income), 0).label("income"),
+            func.coalesce(func.sum(Expense.outcome), 0).label("outcome"),
+        )
+        .join(Expense, Expense.created_by == User.id)
+        .filter(Expense.category_id.in_(descendant_ids))
+        .group_by(User.id, User.fullname)
+        .all()
+    )
+
+    # Direct children and their direct record counts.
+    children = (
+        db.query(Category)
+        .filter(Category.parent_category_id == category.id)
+        .order_by(Category.name)
+        .all()
+    )
+
+    child_counts = {}
+
+    if children:
+        child_rows = (
+            db.query(
+                Expense.category_id,
+                func.count(Expense.id).label("record_count"),
+            )
+            .filter(
+                Expense.category_id.in_([child.id for child in children])
+            )
+            .group_by(Expense.category_id)
+            .all()
+        )
+
+        child_counts = {
+            row.category_id: row.record_count
+            for row in child_rows
+        }
+
+    return {
+        "category_id": category.id,
+        "category_name": category.name,
+        "category_type": category.type,
+        "parent_category_id": category.parent_category_id,
+        "parent_category_name": category.parent.name if category.parent else None,
+        "created_at": category.created_at,
+
+        "direct_record_count": direct["record_count"],
+        "direct_income": direct["income"],
+        "direct_outcome": direct["outcome"],
+
+        "total_record_count": total["record_count"],
+        "total_income": total["income"],
+        "total_outcome": total["outcome"],
+
+        "subcategories": [
+            {
+                "category_id": child.id,
+                "category_name": child.name,
+                "category_type": child.type,
+                "record_count": child_counts.get(child.id, 0),
+            }
+            for child in children
+        ],
+
+        "members": [
+            {
+                "user_id": row.user_id,
+                "fullname": row.fullname,
+                "income": row.income,
+                "outcome": row.outcome,
+            }
+            for row in member_rows
+        ],
+    }
 
 
 @router.get("/members")

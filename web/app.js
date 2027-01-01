@@ -12,6 +12,7 @@ let tags = [];
 let records = [];
 let balances = [];
 let categoryCounts = new Map();
+let categorySummaries = new Map();
 let selected = new Set();
 let currentPage = 1;
 let totalLoaded = 0;
@@ -100,13 +101,6 @@ function queryString(obj) {
 }
 
 async function initialize() {
-
-  document.body.insertAdjacentHTML(
-      "afterbegin",
-      `<div style="background:#fff3cd;color:#222;padding:12px;text-align:center;font-weight:bold;position:relative;z-index:9999">
-        Formatter test: ${money(388679)}
-      </div>`
-  );
 
   const tg = window.Telegram?.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
@@ -511,9 +505,19 @@ $("confirm-delete").onclick = async () => {
 
 async function loadCategoryCounts() {
   try {
-    const rows=await api("/summary/by-category");
-    categoryCounts=new Map(rows.map(r=>[Number(r.category_id),Number(r.record_count)]));
-  } catch { categoryCounts=new Map(); }
+    const rows = await api("/summary/by-category");
+
+    categorySummaries = new Map(
+      rows.map(r => [Number(r.category_id), r])
+    );
+
+    categoryCounts = new Map(
+      rows.map(r => [Number(r.category_id), Number(r.record_count)])
+    );
+  } catch {
+    categoryCounts = new Map();
+    categorySummaries = new Map();
+  }
 }
 function categoryMatches(c) {
   const type=$("category-type-filter").value;
@@ -525,17 +529,38 @@ function categoryMatches(c) {
 function branchHasMatch(id) {
   return categoryChildren(id).some(c=>categoryMatches(c)||branchHasMatch(c.id));
 }
-function renderCategoryBranch(parentId=null,depth=0) {
-  return categoryChildren(parentId).map(c=>{
-    const children=categoryChildren(c.id),has=children.length>0,match=categoryMatches(c)||branchHasMatch(c.id);
-    if(!match)return "";
-    const expanded=expandedCategories.has(Number(c.id));
-    return `<div class="category-tree-row category-tree-grid" data-category-row="${c.id}">
-      <div class="category-tree-name" style="--tree-depth:${depth}">
-        ${has?`<button type="button" class="tree-toggle" data-toggle-category="${c.id}">${expanded?"−":"＋"}</button>`:'<span class="tree-spacer"></span>'}
-        <strong>${esc(c.name)}</strong>
-      </div><span><span class="type-pill">${c.type==="income"?"Income":"Expense"}</span></span><span>${categoryCounts.get(Number(c.id))||0}</span><span></span>
-    </div>${has&&expanded?renderCategoryBranch(c.id,depth+1):""}`;
+function renderCategoryBranch(parentId = null, depth = 0) {
+  return categoryChildren(parentId).map(c => {
+    const children = categoryChildren(c.id);
+    const has = children.length > 0;
+    const match = categoryMatches(c) || branchHasMatch(c.id);
+
+    if (!match) return "";
+
+    const expanded = expandedCategories.has(Number(c.id));
+    const count = categoryCounts.get(Number(c.id)) || 0;
+
+    return `
+      <div class="category-tree-row category-tree-grid" data-category-row="${c.id}">
+        <div class="category-tree-name" style="--tree-depth:${depth}">
+          ${has
+            ? `<button type="button" class="tree-toggle" data-toggle-category="${c.id}">${expanded ? "−" : "＋"}</button>`
+            : '<span class="tree-spacer"></span>'}
+          <strong>${esc(c.name)}</strong>
+        </div>
+
+        <span class="category-record-count">🙂 #${count}</span>
+
+        <button type="button"
+                class="category-info-btn"
+                data-category-info="${c.id}"
+                title="Category information"
+                aria-label="Category information">
+          ⓘ
+        </button>
+      </div>
+      ${has && expanded ? renderCategoryBranch(c.id, depth + 1) : ""}
+    `;
   }).join("");
 }
 function renderCategorySearchChips() {
@@ -546,9 +571,24 @@ function renderCategories() {
   if(categorySearchTerms.length)categories.forEach(c=>{if(branchHasMatch(c.id))expandedCategories.add(Number(c.id));});
   $("category-list").innerHTML=renderCategoryBranch()||'<div class="category-empty">No categories match these filters.</div>';
 }
-$("category-list").addEventListener("click",e=>{
-  const b=e.target.closest("[data-toggle-category]");if(!b)return;
-  const id=Number(b.dataset.toggleCategory);expandedCategories.has(id)?expandedCategories.delete(id):expandedCategories.add(id);renderCategories();
+$("category-list").addEventListener("click", e => {
+  const infoBtn = e.target.closest("[data-category-info]");
+
+  if (infoBtn) {
+    const id = Number(infoBtn.dataset.categoryInfo);
+    openCategoryInfo(id);
+    return;
+  }
+
+  const toggleBtn = e.target.closest("[data-toggle-category]");
+  if (!toggleBtn) return;
+
+  const id = Number(toggleBtn.dataset.toggleCategory);
+  expandedCategories.has(id)
+    ? expandedCategories.delete(id)
+    : expandedCategories.add(id);
+
+  renderCategories();
 });
 $("category-type-filter").addEventListener("change",renderCategories);
 function addCategorySearchTerm() {
