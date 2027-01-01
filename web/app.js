@@ -589,7 +589,19 @@ async function openCategoryInfo(categoryId) {
 
     content.innerHTML = `
       <div class="category-info-details">
+        ${data.description ? `
+          <div class="category-info-text">
+            <strong>Description</strong>
+            <p>${esc(data.description)}</p>
+          </div>
+        ` : ""}
 
+        ${data.examples ? `
+          <div class="category-info-text">
+            <strong>Examples</strong>
+            <p>${esc(data.examples)}</p>
+          </div>
+        ` : ""}
         <p><strong>Type:</strong>
           ${data.category_type === "income" ? "Income" : "Outcome"}
         </p>

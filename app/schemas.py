@@ -134,6 +134,8 @@ class CategorySummaryItem(BaseModel):
 class CategoryDetailSummary(BaseModel):
     category_id: int
     category_name: str
+    description: str | None = None
+    examples: str | None = None
     category_type: str
     parent_category_id: int | None
     parent_category_name: str | None

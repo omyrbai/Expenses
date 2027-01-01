@@ -1396,6 +1396,8 @@ def category_detail_summary(
         "category_id": category.id,
         "category_name": category.name,
         "category_type": category.type,
+        "description": category.description,
+        "examples": category.examples,
         "parent_category_id": category.parent_category_id,
         "parent_category_name": category.parent.name if category.parent else None,
         "created_at": category.created_at,

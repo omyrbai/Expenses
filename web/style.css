@@ -501,3 +501,26 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+.category-info-text {
+  margin: 12px 0;
+  padding: 12px;
+  background: #F5F7FA;
+  border-radius: 10px;
+}
+
+.category-info-text strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #52647A;
+  font-size: 12px;
+}
+
+.category-info-text p {
+  margin: 0;
+  color: #344054;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
