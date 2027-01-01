@@ -571,6 +571,99 @@ function renderCategories() {
   if(categorySearchTerms.length)categories.forEach(c=>{if(branchHasMatch(c.id))expandedCategories.add(Number(c.id));});
   $("category-list").innerHTML=renderCategoryBranch()||'<div class="category-empty">No categories match these filters.</div>';
 }
+
+async function openCategoryInfo(categoryId) {
+  const content = $("category-info-content");
+
+  $("category-info-title").textContent = "Category information";
+  content.innerHTML = "<p>Loading category information...</p>";
+
+  openModal("category-info-modal");
+
+  try {
+    const data = await api(`/categories/${categoryId}/summary`);
+
+    $("category-info-title").textContent = data.category_name;
+
+    content.innerHTML = `
+      <div class="category-info-details">
+
+        <p><strong>Type:</strong>
+          ${data.category_type === "income" ? "Income" : "Outcome"}
+        </p>
+
+        <p><strong>Parent category:</strong>
+          ${esc(data.parent_category_name || "None")}
+        </p>
+
+        <p><strong>Direct records:</strong>
+          ${data.direct_record_count}
+        </p>
+
+        <p><strong>Total records (including subcategories):</strong>
+          ${data.total_record_count}
+        </p>
+
+        <div class="category-info-amounts">
+          <div class="category-info-amount income">
+            <span>Total income</span>
+            <strong>${money(data.total_income)}</strong>
+          </div>
+
+          <div class="category-info-amount outcome">
+            <span>Total outcome</span>
+            <strong>${money(data.total_outcome)}</strong>
+          </div>
+        </div>
+
+        <div class="category-info-amounts">
+          <div class="category-info-amount income">
+            <span>Direct income</span>
+            <strong>${money(data.direct_income)}</strong>
+          </div>
+
+          <div class="category-info-amount outcome">
+            <span>Direct outcome</span>
+            <strong>${money(data.direct_outcome)}</strong>
+          </div>
+        </div>
+
+        <p><strong>Created:</strong>
+          ${data.created_at ? new Date(data.created_at).toLocaleDateString() : "—"}
+        </p>
+
+        <h3>Subcategories</h3>
+        ${
+          data.subcategories.length
+            ? data.subcategories.map(c => `
+                <p>${esc(c.category_name)} — 🙂 #${c.record_count}</p>
+              `).join("")
+            : "<p>No subcategories</p>"
+        }
+
+        <h3>Members</h3>
+        ${
+          data.members.length
+            ? data.members.map(m => `
+                <p>
+                  <strong>${esc(m.fullname)}</strong><br>
+                  Income: ${money(m.income)}<br>
+                  Outcome: ${money(m.outcome)}
+                </p>
+              `).join("")
+            : "<p>No records</p>"
+        }
+
+      </div>
+    `;
+  } catch (err) {
+    content.innerHTML = `
+      <p>Could not load category information.</p>
+      <p>${esc(err.message)}</p>
+    `;
+  }
+}
+
 $("category-list").addEventListener("click", e => {
   const infoBtn = e.target.closest("[data-category-info]");
 

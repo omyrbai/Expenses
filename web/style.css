@@ -417,3 +417,51 @@
   .compact-select { font-size:10px; }
   .comparison-values { gap:8px; }
 }
+.category-info-details h3 {
+  margin: 18px 0 8px;
+  font-size: 12px;
+  color: #526987;
+}
+
+.category-info-details p {
+  margin: 7px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #657184;
+}
+
+.category-info-amounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.category-info-amount {
+  padding: 11px;
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.category-info-amount.income {
+  background: #EAF5EF;
+  color: #26734A;
+}
+
+.category-info-amount.outcome {
+  background: #EDF2FA;
+  color: #345F98;
+}
+
+.category-info-amount span {
+  display: block;
+  font-size: 10px;
+  margin-bottom: 5px;
+  opacity: 0.8;
+}
+
+.category-info-amount strong {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
